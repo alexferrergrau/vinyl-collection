@@ -1,25 +1,20 @@
-VINYL COLLECTION 1.0 — PRIMER PROTOTIPO
+VINYL COLLECTION — DESARROLLO 1.1
 
-Qué incluye:
-- Colección inicial con cuatro discos ya conocidos.
-- Añadir, editar, eliminar y buscar discos.
-- Ordenar por artista, álbum, año o fecha de alta.
-- Estadísticas básicas.
-- Exportar copia de seguridad JSON.
-- Diseño adaptable a iPhone y preparado como PWA.
+Esta rama contiene una actualización en desarrollo con:
+- Colección con fichas ampliadas y peculiaridades de edición.
+- Notas personales separadas de los detalles de edición.
+- Lista de deseos independiente y conversión a colección al comprar.
+- Filtros por formato, color y década.
+- Preferencia de aspecto claro, oscuro o automático.
+- Copia de seguridad e importación de colección, deseos y preferencias.
 
-IMPORTANTE:
-Esta versión guarda los datos en el almacenamiento local del navegador (localStorage).
-No está conectada a Discogs, no tiene sincronización entre dispositivos y no sube datos a ningún servidor.
-No borres los datos de Safari ni cambies de navegador sin exportar antes una copia JSON.
+DATOS Y COMPATIBILIDAD
+- La colección sigue usando la clave localStorage existente: vinyl-collection-local-v1.
+- La lista de deseos se guarda aparte en vinyl-collection-wishlist-v1.
+- Preferencias en vinyl-collection-settings-v1.
+- No hay conexión con Discogs ni sincronización en la nube.
+- El escáner de códigos de barras todavía no está incluido en esta entrega.
+- No borres los datos de Safari ni cambies de navegador sin exportar antes una copia JSON.
 
-Para instalarla en iPhone:
-1. Publica el contenido de esta carpeta en un alojamiento HTTPS estático (por ejemplo, GitHub Pages o Netlify).
-2. Abre la URL publicada en Safari del iPhone.
-3. Pulsa Compartir > Añadir a pantalla de inicio.
-4. Activa "Abrir como app" si aparece esa opción y pulsa Añadir.
-
-Para probarla en un ordenador:
-Sirve esta carpeta con un servidor web local. Los service workers requieren HTTPS o localhost.
-
-La conexión Discogs se estudiará en una versión posterior, con autorización segura.
+PUBLICACIÓN
+Esta rama no modifica main ni la versión actualmente publicada. Para publicar, habrá que revisar y probar esta versión y después integrar los cambios en main.
