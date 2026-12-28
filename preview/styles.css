@@ -11,3 +11,5 @@
 .coverTools>#findCover{display:block;margin:20px 0 0!important}
 
 .filters #filterGenre{min-width:120px}
+
+.genreFilter{display:flex;flex-direction:column;gap:7px;margin:0 0 16px;color:var(--muted);font-size:12px}.genreFilter select{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:11px;font:13px 'DM Sans'}
