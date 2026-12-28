@@ -8,4 +8,4 @@
 .wishCoverBox{display:flex;flex-direction:column;gap:9px}.wishCoverPreview{min-height:44px;display:flex;justify-content:center;align-items:center}.wishCoverPreview img{width:112px;height:112px;object-fit:cover;border-radius:7px}.wishCoverBox>button{width:100%}
 .coverActions{display:flex;gap:7px;flex-wrap:wrap}.coverActions button{flex:1;min-width:0}
 #detailCoverFile{display:none}
-.coverTools>#findCover{margin-top:9px}
+.coverTools>#findCover{display:block;margin:20px 0 0!important}
