@@ -8,3 +8,5 @@
 .cover img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}.detailCover{overflow:hidden}.detailCover img{width:100%;height:100%;object-fit:cover}.coverTools{margin:0 0 12px}.coverTools>button{width:100%}.coverCandidate{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.coverCandidate img{width:66px;height:66px;object-fit:cover;border-radius:6px;flex-shrink:0}.coverCandidate div{min-width:0;display:flex;flex-direction:column;gap:5px}.coverCandidate b{font-size:12px}.coverCandidate small{font-size:10px;color:var(--muted)}.coverCandidate button{align-self:flex-start;padding:7px 9px;font-size:11px}
 
 .wishCoverBox{display:flex;flex-direction:column;gap:9px}.wishCoverPreview{min-height:44px;display:flex;justify-content:center;align-items:center}.wishCoverPreview img{width:112px;height:112px;object-fit:cover;border-radius:7px}.wishCoverBox>button{width:100%}
+
+.coverActions{display:flex;gap:7px;flex-wrap:wrap}.coverActions button{flex:1;min-width:0}
