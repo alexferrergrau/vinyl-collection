@@ -9,3 +9,5 @@
 .coverActions{display:flex;gap:7px;flex-wrap:wrap}.coverActions button{flex:1;min-width:0}
 #detailCoverFile{display:none}
 .coverTools>#findCover{display:block;margin:20px 0 0!important}
+
+.filters #filterGenre{min-width:120px}
