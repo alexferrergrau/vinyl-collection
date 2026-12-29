@@ -89,7 +89,7 @@ async function fetchMusicBrainz(url){
 }
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
- if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando en MusicBrainz y Apple…</p>';editionMatches=[];
  const mbMatches=[];
  try{
@@ -127,7 +127,7 @@ async function findEditionByBarcode(){
     appleMatches=items.filter(x=>x.collectionName&&x.artistName).map(x=>({
      source:'Apple Music',appleId:x.collectionId,artist:x.artistName,title:x.collectionName,year:(x.releaseDate||'').slice(0,4),country:'',label:'',catalog:'',format:'',
      detail:['Apple Music', (x.releaseDate||'').slice(0,4)||'Año sin indicar','Portada general; edición física sin confirmar'].join(' · '),
-     coverUrl:(x.artworkUrl100||'').replace(/\\d+x\\d+bb\\./,'600x600bb.')
+     coverUrl:(x.artworkUrl100||'').replace(/\d+x\d+bb\./,'600x600bb.')
     }));
    }
   }catch(e){/* La búsqueda de Apple es complementaria */}
