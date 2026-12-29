@@ -141,7 +141,7 @@ async function findEditionByBarcodeOnce(){
  if(barcode&&!/^[0-9]{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">El código debe tener entre 8 y 14 cifras. También puedes dejarlo vacío y buscar por artista y álbum.</p>';return}
  if(!barcode&&!catalog&&(!artist||!title)){out.innerHTML='<p class="muted tip">Para buscar sin código de barras, escribe el artista y el álbum. También puedes buscar por número de catálogo.</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando en MusicBrainz y Apple…</p>';editionMatches=[];
- const mbMatches=[], barcodeVariants=barcode?[barcode]:[];
+ const mbMatches=[], barcodeVariants=barcode?[barcode]:[];let musicBrainzAvailable=false,appleAvailable=false;
  if(barcode.length===13&&barcode.startsWith('0'))barcodeVariants.push(barcode.slice(1));
  if(barcode.length===12)barcodeVariants.push('0'+barcode);
  const queries=[];
@@ -152,8 +152,9 @@ async function findEditionByBarcodeOnce(){
  for(const query of queries){
   if(run!==editionSearchRun)return;
   try{
-   const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+encodeURIComponent(query));
+   const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=50&query='+encodeURIComponent(query));
    if(response.ok){
+    musicBrainzAvailable=true;
     const data=await response.json();
     (data.releases||[]).filter(x=>x.id&&!seenReleaseIds.has(x.id)).forEach(x=>{
      seenReleaseIds.add(x.id);
@@ -171,7 +172,7 @@ async function findEditionByBarcodeOnce(){
     if(run!==editionSearchRun)return;
     try{
      const response=await fetchWithRetry('https://itunes.apple.com/lookup?upc='+encodeURIComponent(code)+'&entity=album&country='+country);
-     if(response.ok){const data=await response.json(),items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');if(items.length){appleMatches=items;break}}
+     if(response.ok){appleAvailable=true;const data=await response.json(),items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');if(items.length){appleMatches=items;break}}
     }catch(e){}
    }
    if(appleMatches.length)break;
@@ -180,7 +181,7 @@ async function findEditionByBarcodeOnce(){
  if(artist&&title){
   try{
    const response=await fetchWithRetry('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=15&country=es');
-   if(response.ok){const data=await response.json();appleMatches=[...appleMatches,...(data.results||[])];}
+   if(response.ok){appleAvailable=true;const data=await response.json();appleMatches=[...appleMatches,...(data.results||[])];}
   }catch(e){}
  }
  appleMatches=appleMatches.filter(x=>x.collectionName&&x.artistName).map(x=>({
@@ -195,16 +196,23 @@ async function findEditionByBarcodeOnce(){
   if(seen.has(key))return false;seen.add(key);return true;
  });
  if(!editionMatches.length){
-  out.innerHTML='<p class="muted tip">No hemos encontrado coincidencias con esos datos. Prueba a escribir el artista y el álbum, o el número de catálogo, y pulsa Buscar edición otra vez. También puedes completar la ficha manualmente.</p>';
+  out.innerHTML=!musicBrainzAvailable&&!appleAvailable?'<p class="muted tip">No se ha podido conectar con los servicios de búsqueda (MusicBrainz / Apple Music). No significa que el código no exista. Espera un poco y vuelve a intentarlo; si persiste, busca por artista y álbum o completa la ficha manualmente.</p>':'<p class="muted tip">No hemos encontrado coincidencias para ese código. Puede que la edición no esté catalogada en estas bases de datos. Prueba con artista y álbum o con el número de catálogo; también puedes completar la ficha manualmente.</p>';
   return;
  }
  out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) resultado(s). Se han combinado búsquedas por código, catálogo y/o artista y álbum. Comprueba que coincidan con tu edición física.</p>'+
   editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar estos datos</button></div></div>').join('');
 }
+let queuedBarcodeSearch=false;
 async function findEditionByBarcode(){
  const button=$('findEdition');
+ if(button.disabled){queuedBarcodeSearch=true;return}
+ queuedBarcodeSearch=false;button.disabled=true;
  try{await findEditionByBarcodeOnce()}
- finally{if(editionSearchRun>=0)button.disabled=false}
+ catch(error){$('editionResults').innerHTML='<p class="muted tip">Ha ocurrido un error al buscar. Puedes volver a intentarlo o completar la ficha manualmente.</p>'}
+ finally{
+  button.disabled=false;
+  if(queuedBarcodeSearch&&$('formDialog').open){queuedBarcodeSearch=false;setTimeout(()=>findEditionByBarcode(),0)}
+ }
 }
 $('findEdition').addEventListener('click',findEditionByBarcode);
 $('editionResults').addEventListener('click',async e=>{
@@ -244,8 +252,8 @@ $('editionResults').addEventListener('click',async e=>{
 let barcodeReader=null,barcodeHandled=false;
 const scanBarcodeButton=$('scanBarcode'),stopBarcodeButton=$('stopBarcode'),scannerBox=$('scannerBox'),barcodeVideo=$('barcodeVideo');
 function stopBarcodeScan(){try{barcodeReader?.reset()}catch(e){}barcodeReader=null;if(barcodeVideo?.srcObject){barcodeVideo.srcObject.getTracks().forEach(t=>t.stop());barcodeVideo.srcObject=null}scannerBox?.classList.add('hidden');stopBarcodeButton?.classList.add('hidden');scanBarcodeButton?.classList.remove('hidden')}
-scanBarcodeButton?.addEventListener('click',async()=>{barcodeHandled=false;if(!window.ZXingBrowser){$('scannerStatus').textContent='No se ha podido cargar el lector. Comprueba la conexión e inténtalo de nuevo.';scannerBox.classList.remove('hidden');return}try{scannerBox.classList.remove('hidden');$('scannerStatus').textContent='Solicitando acceso a la cámara…';scanBarcodeButton.classList.add('hidden');stopBarcodeButton.classList.remove('hidden');barcodeReader=new ZXingBrowser.BrowserMultiFormatReader();await barcodeReader.decodeFromVideoDevice(undefined,barcodeVideo,(result,error)=>{if(result&&!barcodeHandled){barcodeHandled=true;const code=result.getText();$('barcodeInput').value=code;$('scannerStatus').textContent='Código leído: '+code;stopBarcodeScan();$('barcodeInput').focus();setTimeout(()=>{const searchButton=$('findEdition');if(searchButton&&!searchButton.disabled)searchButton.click()},500)}});$('scannerStatus').textContent='Enfoca el código de barras dentro del recuadro.'}catch(err){stopBarcodeScan();scannerBox.classList.remove('hidden');$('scannerStatus').textContent=err?.name==='NotAllowedError'?'No hay permiso para usar la cámara. Actívalo en los ajustes de Safari.':'No se pudo iniciar la cámara. Abre la app desde Safari con conexión HTTPS.'}});
+scanBarcodeButton?.addEventListener('click',async()=>{barcodeHandled=false;$('barcodeInput').value='';editionMatches=[];$('editionResults').innerHTML='';$('scannerStatus').textContent='Preparando cámara…';if(!window.ZXingBrowser){$('scannerStatus').textContent='No se ha podido cargar el lector. Comprueba la conexión e inténtalo de nuevo.';scannerBox.classList.remove('hidden');return}try{scannerBox.classList.remove('hidden');$('scannerStatus').textContent='Solicitando acceso a la cámara…';scanBarcodeButton.classList.add('hidden');stopBarcodeButton.classList.remove('hidden');barcodeReader=new ZXingBrowser.BrowserMultiFormatReader();await barcodeReader.decodeFromVideoDevice(undefined,barcodeVideo,(result,error)=>{if(result&&!barcodeHandled){barcodeHandled=true;const code=result.getText();$('barcodeInput').value=code;$('scannerStatus').textContent='Código leído: '+code;stopBarcodeScan();$('barcodeInput').focus();setTimeout(()=>findEditionByBarcode(),250)}});$('scannerStatus').textContent='Enfoca el código de barras dentro del recuadro.'}catch(err){stopBarcodeScan();scannerBox.classList.remove('hidden');$('scannerStatus').textContent=err?.name==='NotAllowedError'?'No hay permiso para usar la cámara. Actívalo en los ajustes de Safari.':'No se pudo iniciar la cámara. Abre la app desde Safari con conexión HTTPS.'}});
 stopBarcodeButton?.addEventListener('click',stopBarcodeScan);
-$('formDialog').addEventListener('close',()=>{editionSearchRun++;stopBarcodeScan();editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false});$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
+$('formDialog').addEventListener('close',()=>{editionSearchRun++;queuedBarcodeSearch=false;stopBarcodeScan();editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false});$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
 $('recordForm').addEventListener('submit',stopBarcodeScan);
 theme();render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
