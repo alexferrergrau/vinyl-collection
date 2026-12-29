@@ -15,3 +15,22 @@
 .genreFilter{display:flex;flex-direction:column;gap:7px;margin:0 0 16px;color:var(--muted);font-size:12px}.genreFilter select{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:11px;font:13px 'DM Sans'}
 
 .artistFilter{display:flex;flex-direction:column;gap:7px;margin:0 0 16px;color:var(--muted);font-size:12px}.artistFilter select{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:11px;font:13px "DM Sans"}
+
+/* Paletas de color */
+:root[data-palette="vinyl"]{--accent:#c6ad83}
+:root[data-palette="ocean"]{--accent:#65b8b2}
+:root[data-palette="burgundy"]{--accent:#c77d8b}
+:root[data-palette="forest"]{--accent:#9caf83}
+:root[data-palette="violet"]{--accent:#aa9bd8}
+:root[data-theme="light"][data-palette="vinyl"]{--accent:#927448}
+:root[data-theme="light"][data-palette="ocean"]{--accent:#287f7a}
+:root[data-theme="light"][data-palette="burgundy"]{--accent:#984653}
+:root[data-theme="light"][data-palette="forest"]{--accent:#587447}
+:root[data-theme="light"][data-palette="violet"]{--accent:#7057a5}
+@media(prefers-color-scheme:light){
+ :root[data-theme="auto"][data-palette="vinyl"]{--accent:#927448}
+ :root[data-theme="auto"][data-palette="ocean"]{--accent:#287f7a}
+ :root[data-theme="auto"][data-palette="burgundy"]{--accent:#984653}
+ :root[data-theme="auto"][data-palette="forest"]{--accent:#587447}
+ :root[data-theme="auto"][data-palette="violet"]{--accent:#7057a5}
+}
