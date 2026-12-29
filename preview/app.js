@@ -72,6 +72,21 @@ $('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;
 $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();$('themeSelect').onchange=e=>{prefs.theme=e.target.value;localStorage.setItem(PREF,JSON.stringify(prefs));theme()};document.querySelectorAll('.paletteSwatch').forEach(b=>b.onclick=()=>{prefs.palette=b.dataset.palette;localStorage.setItem(PREF,JSON.stringify(prefs));theme()});$('fontScale').oninput=e=>{const scale=Math.min(140,Math.max(90,Number(e.target.value)||100));prefs.fontScale=scale;document.documentElement.style.setProperty('--font-scale',scale/100);$('fontScaleValue').textContent=scale+'%'};$('fontScale').onchange=()=>localStorage.setItem(PREF,JSON.stringify(prefs));
 $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value.trim(),title=$('wishForm').elements.title.value.trim();if(!artist||!title){$('wishCoverResults').innerHTML='<p class="muted tip">Escribe primero el artista y el álbum.</p>';return}searchCover(artist,title,'wishCoverResults',url=>{pendingWishCoverUrl=url;$('wishCoverPreview').innerHTML=coverImage(url,'Portada del deseo');$('wishCoverResults').innerHTML='<p class="muted tip">Portada seleccionada. Se guardará al guardar el deseo.</p>'})};
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
+let musicBrainzLastRequestAt=0;
+async function fetchMusicBrainz(url){
+ const wait=Math.max(0,1100-(Date.now()-musicBrainzLastRequestAt));
+ if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+ musicBrainzLastRequestAt=Date.now();
+ let response=await fetch(url);
+ if(response.status===503){
+  const retryAfter=Number(response.headers.get('Retry-After'));
+  const retryWait=Number.isFinite(retryAfter)&&retryAfter>0?Math.min(retryAfter,10)*1000:3000;
+  await new Promise(resolve=>setTimeout(resolve,retryWait));
+  musicBrainzLastRequestAt=Date.now();
+  response=await fetch(url);
+ }
+ return response;
+}
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
  if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
@@ -79,7 +94,7 @@ async function findEditionByBarcode(){
  try{
   let data=null,searchMode='barcode';
   const barcodeQuery=encodeURIComponent('barcode:'+barcode);
-  let response=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+barcodeQuery);
+  let response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+barcodeQuery);
   if(!response.ok)throw Error('MusicBrainz HTTP '+response.status);
   data=await response.json();
   let releases=data.releases||[];
@@ -88,7 +103,7 @@ async function findEditionByBarcode(){
    if(artist&&title){
     searchMode='artist/title';
     const altQuery=encodeURIComponent('release:"'+title.replace(/["\\\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\\\]/g,' ')+'"');
-    response=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+altQuery);
+    response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+altQuery);
     if(!response.ok)throw Error('MusicBrainz HTTP '+response.status);
     data=await response.json();releases=data.releases||[];
    }
@@ -101,7 +116,7 @@ async function findEditionByBarcode(){
   if(!editionMatches.length){out.innerHTML='<p class="muted tip">MusicBrainz no ha encontrado coincidencias para este código. Comprueba el número o completa artista y álbum para buscar por título.</p>';return}
   const note=searchMode==='barcode'?'Coincidencias encontradas por código de barras. Comprueba que artista, álbum y edición correspondan a tu disco.':'No se encontró el código, pero sí posibles ediciones por artista y álbum. Comprueba que sea la correcta.';
   out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) edición(es). '+note+'</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
- }catch(err){out.innerHTML='<p class="muted tip">No se pudo consultar MusicBrainz ('+esc(err.message||'error de conexión')+'). Puedes guardar la ficha manualmente.</p>'}
+ }catch(err){const message=String(err.message||'error de conexión');out.innerHTML='<p class="muted tip">'+(message.includes('503')?'MusicBrainz está temporalmente saturado. Espera un poco y vuelve a intentarlo.':'No se pudo consultar MusicBrainz ('+esc(message)+').')+' Puedes guardar la ficha manualmente.</p>'}
  finally{button.disabled=false}
 }
 $('findEdition').addEventListener('click',findEditionByBarcode);
@@ -110,7 +125,7 @@ $('editionResults').addEventListener('click',async e=>{
  const x=editionMatches[Number(button.dataset.editionIndex)];if(!x)return;
  const out=$('editionResults');button.disabled=true;out.insertAdjacentHTML('beforeend','<p class="muted tip">Completando los datos de la edición…</p>');
  try{
-  const response=await fetch('https://musicbrainz.org/ws/2/release/'+x.id+'?fmt=json&inc=artist-credits+labels+media');
+  const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/'+x.id+'?fmt=json&inc=artist-credits+labels+media');
   if(!response.ok)throw Error('No se pudo ampliar la ficha');
   const full=await response.json(),f=$('recordForm');
   const artist=(full['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
