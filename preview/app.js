@@ -7,7 +7,7 @@ const initial=[
 ];
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function load(key,fallback){try{const x=JSON.parse(localStorage.getItem(key));return x??fallback}catch{return fallback}}
-let records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
+let records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], editionSearchRun=0, prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
 if(!Array.isArray(records))records=initial.slice();if(!Array.isArray(wishes))wishes=[];
 records=records.map(r=>({...r,label:r.label||'',features:r.features||'',genre:r.genre||'',barcode:r.barcode||''}));
 function save(){try{localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes))}catch(err){alert('No se han podido guardar los cambios en este iPhone. Puede que el almacenamiento esté lleno. Exporta una copia de seguridad antes de continuar.');return false}try{render()}catch(err){console.error('Error al actualizar la vista:',err)}return true}
@@ -29,7 +29,7 @@ function coverImage(url,alt=''){return url?'<img src="'+esc(url)+'" alt="'+esc(a
 function readCover(file){return new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};im.onerror=no;im.src=rd.result};rd.onerror=no;rd.readAsDataURL(file)})}
 function card(r,type){return `<article class="record" data-id="${esc(r.id)}" data-type="${type}"><div class="cover">${coverImage(r.coverUrl,r.artist+' - '+r.title)}${r.coverUrl?'': '◉'}<em>${type==='wish'?'♡ POR ENCONTRAR':'MI COPIA'}</em></div><div class="info"><b>${esc(r.artist)}</b><span>${esc(r.title)}${r.year?' · '+esc(r.year):''}</span>${type==='wish'?'<small class="priority p-'+esc(r.priority||'media')+'">Prioridad '+esc(r.priority||'media')+'</small><div class="wishActions"><button type="button" class="secondary wishEdit">Editar</button><button type="button" class="primary wishMove">Ya lo he comprado</button></div>':''}</div></article>`}
 function view(name){currentView=name;['library','wishlist','stats'].forEach(v=>$(v).classList.toggle('hidden',v!==name));document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));}
-function openRecord(r=null){editing=r?.id||null;pendingRecordCoverUrl=r?.coverUrl||'';editionMatches=[];$('editionResults').innerHTML='';$('recordForm').reset();$('formTitle').textContent=r?'Editar vinilo':'Añadir vinilo';$('formEyebrow').textContent=r?'EDITAR REGISTRO':'NUEVO REGISTRO';if(r)Object.keys(r).forEach(k=>{if($('recordForm').elements[k])$('recordForm').elements[k].value=r[k]??''});$('formDialog').showModal()}
+function openRecord(r=null){editionSearchRun++;stopBarcodeScan();editing=r?.id||null;pendingRecordCoverUrl=r?.coverUrl||'';editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false;$('recordForm').reset();$('formTitle').textContent=r?'Editar vinilo':'Añadir vinilo';$('formEyebrow').textContent=r?'EDITAR REGISTRO':'NUEVO REGISTRO';if(r)Object.keys(r).forEach(k=>{if($('recordForm').elements[k])$('recordForm').elements[k].value=r[k]??''});$('formDialog').showModal()}
 function openWish(r=null){editingWish=r?.id||null;pendingWishCoverUrl=r?.coverUrl||'';$('wishForm').reset();$('wishTitle').textContent=r?'Editar deseo':'Añadir a deseos';if(r)Object.keys(r).forEach(k=>{if($('wishForm').elements[k])$('wishForm').elements[k].value=r[k]??''});$('wishCoverPreview').innerHTML=pendingWishCoverUrl?coverImage(pendingWishCoverUrl,'Portada del deseo'):'<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.toggle('hidden',!pendingWishCoverUrl);$('wishCoverResults').innerHTML='';$('wishDialog').showModal()}
 $('add').onclick=$('emptyAdd').onclick=$('bottomAdd').onclick=()=>openRecord();$('addWish').onclick=()=>openWish();
 $('closeForm').onclick=$('cancelForm').onclick=()=>$('formDialog').close();$('closeWish').onclick=$('cancelWish').onclick=()=>$('wishDialog').close();
@@ -89,62 +89,76 @@ async function fetchMusicBrainz(url){
 }
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
- if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ const run=++editionSearchRun;
+ if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando en MusicBrainz y Apple…</p>';editionMatches=[];
- const mbMatches=[];
+ const mbMatches=[], barcodeVariants=[barcode];
+ if(barcode.length===13&&barcode.startsWith('0'))barcodeVariants.push(barcode.slice(1));
+ if(barcode.length===12)barcodeVariants.push('0'+barcode);
  try{
   let releases=[];
-  try{
-   let response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+encodeURIComponent('barcode:'+barcode));
-   if(response.ok){const data=await response.json();releases=data.releases||[]}
-   if(!releases.length){
-    const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'';
-    if(artist&&title){
-     const q=encodeURIComponent('release:"'+title.replace(/["\\\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\\\]/g,' ')+'"');
-     response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+q);
+  for(const code of barcodeVariants){
+   try{
+    const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+encodeURIComponent('barcode:'+code));
+    if(response.ok){const data=await response.json();releases=data.releases||[]}
+   }catch(e){}
+   if(releases.length)break;
+  }
+  if(!releases.length){
+   const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'';
+   if(artist&&title){
+    try{const q=encodeURIComponent('release:"'+title.replace(/["\\\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\\\]/g,' ')+'"');
+     const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+q);
      if(response.ok){const data=await response.json();releases=data.releases||[]}
-    }
+    }catch(e){}
    }
-  }catch(e){/* Apple se consulta igualmente si MusicBrainz no responde */}
+  }
   releases.filter(x=>x.id).forEach(x=>{
    const artist=(x['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
    const labels=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
    mbMatches.push({source:'MusicBrainz',id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:'',detail:['MusicBrainz',x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Catálogo sin indicar','Formato por comprobar'].join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'});
   });
   let appleMatches=[];
-  try{
-   let response=await fetch('https://itunes.apple.com/lookup?upc='+encodeURIComponent(barcode)+'&entity=album&country=es');
-   if(response.ok){
-    let data=await response.json();
-    let items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');
-    if(!items.length){
-     const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'';
-     if(artist&&title){
-      response=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=10&country=es');
-      if(response.ok){data=await response.json();items=data.results||[]}
+  for(const code of barcodeVariants){
+   for(const country of ['es','us','gb','jp']){
+    try{
+     const response=await fetch('https://itunes.apple.com/lookup?upc='+encodeURIComponent(code)+'&entity=album&country='+country);
+     if(response.ok){
+      const data=await response.json(),items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');
+      if(items.length){appleMatches=items;break}
      }
-    }
-    appleMatches=items.filter(x=>x.collectionName&&x.artistName).map(x=>({
-     source:'Apple Music',appleId:x.collectionId,artist:x.artistName,title:x.collectionName,year:(x.releaseDate||'').slice(0,4),country:'',label:'',catalog:'',format:'',
-     detail:['Apple Music', (x.releaseDate||'').slice(0,4)||'Año sin indicar','Portada general; edición física sin confirmar'].join(' · '),
-     coverUrl:(x.artworkUrl100||'').replace(/\d+x\d+bb\./,'600x600bb.')
-    }));
+    }catch(e){}
    }
-  }catch(e){/* La búsqueda de Apple es complementaria */}
+   if(appleMatches.length)break;
+  }
+  if(!appleMatches.length){
+   const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'';
+   if(artist&&title){
+    try{const response=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=10&country=es');
+     if(response.ok){const data=await response.json();appleMatches=data.results||[]}
+    }catch(e){}
+   }
+  }
+  appleMatches=appleMatches.filter(x=>x.collectionName&&x.artistName).map(x=>({
+   source:'Apple Music',appleId:x.collectionId,artist:x.artistName,title:x.collectionName,year:(x.releaseDate||'').slice(0,4),country:'',label:'',catalog:'',format:'',
+   detail:['Apple Music',(x.releaseDate||'').slice(0,4)||'Año sin indicar','Portada general; edición física sin confirmar'].join(' · '),
+   coverUrl:(x.artworkUrl100||'').replace(/\\d+x\\d+bb\\./,'600x600bb.')
+  }));
+  if(run!==editionSearchRun)return;
   const seen=new Set();
   editionMatches=[...mbMatches,...appleMatches].filter(x=>{
    const key=(x.artist+'|'+x.title+'|'+x.year).toLowerCase();
    if(seen.has(key))return false;seen.add(key);return true;
   });
   if(!editionMatches.length){
-   out.innerHTML='<p class="muted tip">No hemos encontrado coincidencias en MusicBrainz ni Apple. Puedes completar la ficha manualmente o probar con artista y álbum.</p>';
+   out.innerHTML='<p class="muted tip">No hemos encontrado coincidencias. Hemos probado el código en MusicBrainz y Apple (varias tiendas). Puedes completar la ficha manualmente o introducir artista y álbum para buscar por título.</p>';
    return;
   }
   out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) resultado(s) entre MusicBrainz y Apple. Comprueba siempre que coincidan con tu edición física.</p>'+
    editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar estos datos</button></div></div>').join('');
  }catch(err){
-  out.innerHTML='<p class="muted tip">No se ha podido completar la búsqueda. Puedes guardar la ficha manualmente.</p>';
- }finally{button.disabled=false}
+  if(run===editionSearchRun)out.innerHTML='<p class="muted tip">No se ha podido completar la búsqueda. Puedes guardar la ficha manualmente.</p>';
+ }finally{if(run===editionSearchRun)button.disabled=false}
 }
 $('findEdition').addEventListener('click',findEditionByBarcode);
 $('editionResults').addEventListener('click',async e=>{
@@ -186,6 +200,6 @@ const scanBarcodeButton=$('scanBarcode'),stopBarcodeButton=$('stopBarcode'),scan
 function stopBarcodeScan(){try{barcodeReader?.reset()}catch(e){}barcodeReader=null;if(barcodeVideo?.srcObject){barcodeVideo.srcObject.getTracks().forEach(t=>t.stop());barcodeVideo.srcObject=null}scannerBox?.classList.add('hidden');stopBarcodeButton?.classList.add('hidden');scanBarcodeButton?.classList.remove('hidden')}
 scanBarcodeButton?.addEventListener('click',async()=>{barcodeHandled=false;if(!window.ZXingBrowser){$('scannerStatus').textContent='No se ha podido cargar el lector. Comprueba la conexión e inténtalo de nuevo.';scannerBox.classList.remove('hidden');return}try{scannerBox.classList.remove('hidden');$('scannerStatus').textContent='Solicitando acceso a la cámara…';scanBarcodeButton.classList.add('hidden');stopBarcodeButton.classList.remove('hidden');barcodeReader=new ZXingBrowser.BrowserMultiFormatReader();await barcodeReader.decodeFromVideoDevice(undefined,barcodeVideo,(result,error)=>{if(result&&!barcodeHandled){barcodeHandled=true;const code=result.getText();$('barcodeInput').value=code;$('scannerStatus').textContent='Código leído: '+code;stopBarcodeScan();$('barcodeInput').focus();setTimeout(findEditionByBarcode,250)}});$('scannerStatus').textContent='Enfoca el código de barras dentro del recuadro.'}catch(err){stopBarcodeScan();scannerBox.classList.remove('hidden');$('scannerStatus').textContent=err?.name==='NotAllowedError'?'No hay permiso para usar la cámara. Actívalo en los ajustes de Safari.':'No se pudo iniciar la cámara. Abre la app desde Safari con conexión HTTPS.'}});
 stopBarcodeButton?.addEventListener('click',stopBarcodeScan);
-$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
+$('formDialog').addEventListener('close',()=>{editionSearchRun++;stopBarcodeScan();editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false});$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
 $('recordForm').addEventListener('submit',stopBarcodeScan);
 theme();render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
