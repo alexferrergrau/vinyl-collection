@@ -74,7 +74,7 @@ $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition');
- if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando ediciones en MusicBrainz…</p>';
  try{
   const query=encodeURIComponent('barcode:'+barcode);
