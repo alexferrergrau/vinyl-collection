@@ -92,14 +92,25 @@ async function searchCover(artist,title,resultsId,onPick){
    });
   }
  }catch(e){}
- for(const country of ['es','us','gb','jp']){
-  try{
-   const res=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(qArtist+' '+qTitle)+'&entity=album&limit=25&country='+country);
-   if(!res.ok)continue;
-   services++;
-   const data=await res.json();
-   (data.results||[]).filter(x=>x.artworkUrl100).forEach(x=>add(x.artworkUrl100.replace(/\d+x\d+bb\./,'600x600bb.'),{title:x.collectionName||title,artist:x.artistName||artist,detail:['Apple Music · portada general',x.releaseDate?.slice(0,4)||'Año sin indicar',x.primaryGenreName||''].filter(Boolean).join(' · ')}));
-  }catch(e){}
+ // Apple/iTunes: probar búsqueda combinada y, si no devuelve el álbum,
+ // búsquedas independientes por título para títulos con puntuación o indexación irregular.
+ const appleQueries=[{term:qArtist+' '+qTitle,countries:['es','us','gb','jp']},{term:qTitle,countries:['es','us']}];
+ for(const search of appleQueries){
+  for(const country of search.countries){
+   try{
+    const res=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(search.term)+'&entity=album&limit=50&country='+country);
+    if(!res.ok)continue;
+    services++;
+    const data=await res.json();
+    (data.results||[]).filter(x=>x.artworkUrl100).forEach(x=>{
+     const resultTitle=String(x.collectionName||'');
+     const resultArtist=String(x.artistName||'');
+     const titleMatch=resultTitle.toLowerCase().includes(qTitle.toLowerCase())||qTitle.toLowerCase().includes(resultTitle.toLowerCase());
+     const artistMatch=resultArtist.toLowerCase().includes(qArtist.toLowerCase())||qArtist.toLowerCase().includes(resultArtist.toLowerCase());
+     if(titleMatch&&artistMatch)add(x.artworkUrl100.replace(/\d+x\d+bb\./,'600x600bb.'),{title:resultTitle||title,artist:resultArtist||artist,detail:['Apple Music · portada general',x.releaseDate?.slice(0,4)||'Año sin indicar',x.primaryGenreName||''].filter(Boolean).join(' · ')});
+    });
+   }catch(e){}
+  }
  }
  show();
  if(!services&&!found.length)out.innerHTML='<p class="muted tip">No se ha podido conectar con los servicios de portadas. Inténtalo más tarde o sube la imagen manualmente.</p>';
