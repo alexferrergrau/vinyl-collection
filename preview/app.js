@@ -74,7 +74,7 @@ $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition');
- if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando ediciones en vinilo…</p>';editionMatches=[];
  try{
   const query=encodeURIComponent('barcode:'+barcode+' AND format:vinyl');
@@ -87,7 +87,7 @@ async function findEditionByBarcode(){
    return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:'LP',detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Catálogo sin indicar','Vinilo; formato por confirmar'].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
   });
   if(!editionMatches.length){out.innerHTML='<p class="muted tip">MusicBrainz no tiene una edición en vinilo asociada a este código. Puedes completar la ficha manualmente o probar otro código.</p>';return}
-  out.innerHTML='<p class="muted tip">'+editionMatches.length+' edición(es) en vinilo. Selecciona la que coincida con tu ejemplar.</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\\'none\\'"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
+  out.innerHTML='<p class="muted tip">'+editionMatches.length+' edición(es) en vinilo. Selecciona la que coincida con tu ejemplar.</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\'none\'"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
  }catch(err){out.innerHTML='<p class="muted tip">No se pudo consultar MusicBrainz ('+esc(err.message||'error de conexión')+'). Puedes guardar la ficha manualmente.</p>'}
  finally{button.disabled=false}
 }
