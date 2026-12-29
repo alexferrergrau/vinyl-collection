@@ -62,7 +62,7 @@ async function searchCover(artist,title,resultsId,onPick){
  const show=()=>{
   coverCandidates=found.slice(0,40);
   if(!coverCandidates.length){out.innerHTML='<p class="muted tip">No se han encontrado imágenes. Prueba con otra escritura del artista o álbum, o sube la portada manualmente.</p>';return}
-  out.innerHTML='<p class="muted tip">'+coverCandidates.length+' portadas encontradas. Se combinan imágenes de ediciones y portadas generales; comprueba la edición antes de elegir.</p>'+coverCandidates.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" loading="lazy" onerror="this.closest(\'.coverCandidate\').remove()"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');
+  out.innerHTML='<p class="muted tip">'+coverCandidates.length+' portadas encontradas. Se combinan imágenes de ediciones y portadas generales; comprueba la edición antes de elegir.</p>'+coverCandidates.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" loading="lazy" onerror="this.style.opacity=\'.15\';this.closest(\'.coverCandidate\').querySelector(\'button\').disabled=true"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');
   out.onclick=e=>{const b=e.target.closest('[data-cover-index]');if(!b)return;const x=coverCandidates[Number(b.dataset.coverIndex)];if(x)onPick(x.coverUrl,x)};
  };
  const qArtist=artist.replace(/["\\\\]/g,' ').trim(),qTitle=title.replace(/["\\\\]/g,' ').trim();
