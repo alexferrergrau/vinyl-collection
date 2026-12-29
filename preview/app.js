@@ -89,21 +89,52 @@ $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').
 $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value.trim(),title=$('wishForm').elements.title.value.trim();if(!artist||!title){$('wishCoverResults').innerHTML='<p class="muted tip">Escribe primero el artista y el álbum.</p>';return}searchCover(artist,title,'wishCoverResults',url=>{pendingWishCoverUrl=url;$('wishCoverPreview').innerHTML=coverImage(url,'Portada del deseo');$('wishCoverResults').innerHTML='<p class="muted tip">Portada seleccionada. Se guardará al guardar el deseo.</p>'})};
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
 let musicBrainzLastRequestAt=0;
-async function fetchMusicBrainz(url){
- const wait=Math.max(0,1100-(Date.now()-musicBrainzLastRequestAt));
- if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
- musicBrainzLastRequestAt=Date.now();
- let response=await fetch(url);
- if(response.status===503){
-  const retryAfter=Number(response.headers.get('Retry-After'));
-  const retryWait=Number.isFinite(retryAfter)&&retryAfter>0?Math.min(retryAfter,10)*1000:3000;
-  await new Promise(resolve=>setTimeout(resolve,retryWait));
-  musicBrainzLastRequestAt=Date.now();
-  response=await fetch(url);
- }
- return response;
+const waitMs=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function retryDelay(response,attempt){
+ const header=response?.headers?.get('Retry-After')||'';
+ const seconds=Number(header);
+ if(Number.isFinite(seconds)&&seconds>0)return Math.min(seconds,8)*1000;
+ const date=Date.parse(header);
+ if(Number.isFinite(date)&&date>Date.now())return Math.min(date-Date.now(),8000);
+ return attempt===1?1600:3200;
 }
-async function findEditionByBarcode(){
+async function fetchMusicBrainz(url){
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  const wait=Math.max(0,1100-(Date.now()-musicBrainzLastRequestAt));
+  if(wait)await waitMs(wait);
+  musicBrainzLastRequestAt=Date.now();
+  try{
+   const response=await fetch(url);
+   if(![429,500,502,503,504].includes(response.status))return response;
+   if(attempt===2)return response;
+   await waitMs(retryDelay(response,attempt+1));
+  }catch(error){
+   lastError=error;
+   if(attempt===2)throw error;
+   await waitMs(attempt===0?1600:3200);
+  }
+ }
+ if(lastError)throw lastError;
+ throw new Error('MusicBrainz no disponible');
+}
+async function fetchWithRetry(url,attempts=3){
+ let lastError;
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{
+   const response=await fetch(url);
+   if(![429,500,502,503,504].includes(response.status)||attempt===attempts-1)return response;
+   await waitMs(retryDelay(response,attempt+1));
+  }catch(error){
+   lastError=error;
+   if(attempt===attempts-1)throw error;
+   await waitMs(attempt===0?1200:2600);
+  }
+ }
+ if(lastError)throw lastError;
+ throw new Error('Servicio temporalmente no disponible');
+}
+async function findEditionByBarcodeOnce(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
  const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'',catalog=f.elements.catalog?.value.trim()||'';
  const run=++editionSearchRun;
@@ -139,7 +170,7 @@ async function findEditionByBarcode(){
    for(const country of ['es','us','gb','jp']){
     if(run!==editionSearchRun)return;
     try{
-     const response=await fetch('https://itunes.apple.com/lookup?upc='+encodeURIComponent(code)+'&entity=album&country='+country);
+     const response=await fetchWithRetry('https://itunes.apple.com/lookup?upc='+encodeURIComponent(code)+'&entity=album&country='+country);
      if(response.ok){const data=await response.json(),items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');if(items.length){appleMatches=items;break}}
     }catch(e){}
    }
@@ -148,7 +179,7 @@ async function findEditionByBarcode(){
  }
  if(artist&&title){
   try{
-   const response=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=15&country=es');
+   const response=await fetchWithRetry('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=15&country=es');
    if(response.ok){const data=await response.json();appleMatches=[...appleMatches,...(data.results||[])];}
   }catch(e){}
  }
@@ -169,7 +200,11 @@ async function findEditionByBarcode(){
  }
  out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) resultado(s). Se han combinado búsquedas por código, catálogo y/o artista y álbum. Comprueba que coincidan con tu edición física.</p>'+
   editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar estos datos</button></div></div>').join('');
- button.disabled=false;
+}
+async function findEditionByBarcode(){
+ const button=$('findEdition');
+ try{await findEditionByBarcodeOnce()}
+ finally{if(editionSearchRun>=0)button.disabled=false}
 }
 $('findEdition').addEventListener('click',findEditionByBarcode);
 $('editionResults').addEventListener('click',async e=>{
