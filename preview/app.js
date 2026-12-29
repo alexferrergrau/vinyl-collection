@@ -84,9 +84,9 @@ async function findEditionByBarcode(){
   editionMatches=(data.releases||[]).filter(x=>x.id).map(x=>{
    const artist=(x['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
    const labels=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
-   const media=x.media||[],vinyl=media.some(m=>/vinyl/i.test(m.format||''));
-   const quantity=media.length;
-   return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:vinyl?(quantity>1?quantity+'×LP':'LP'):'LP',detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Sin catálogo',media.map(m=>m.format).filter(Boolean).join(', ')].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
+   const media=x.media||[],vinylMedia=media.filter(m=>/vinyl/i.test(m.format||'')),vinyl=vinylMedia.length>0;
+   const quantity=vinylMedia.length;
+   return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:vinyl?(quantity>1?quantity+'×LP':'LP'):'Otro',isVinyl:vinyl,detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Sin catálogo',media.map(m=>m.format).filter(Boolean).join(', ')||'Formato sin indicar'].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
   });
   if(!editionMatches.length){out.innerHTML='<p class="muted tip">No hay coincidencias para este código en MusicBrainz. Puedes completar la ficha manualmente.</p>';return}
   out.innerHTML='<p class="muted tip">'+editionMatches.length+' coincidencia(s). Comprueba país, año y catálogo antes de elegir.</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\'none\'"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
