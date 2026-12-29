@@ -7,10 +7,26 @@ const initial=[
 ];
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function load(key,fallback){try{const x=JSON.parse(localStorage.getItem(key));return x??fallback}catch{return fallback}}
-let records=load(STORE,initial.slice()), wishes=load(WISH,[]), prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
+let records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], editionSearchRun=0, prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
 if(!Array.isArray(records))records=initial.slice();if(!Array.isArray(wishes))wishes=[];
-records=records.map(r=>({...r,label:r.label||'',features:r.features||'',genre:r.genre||''}));
-function save(){localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes));render()}
+records=records.map(r=>({...r,label:r.label||'',features:r.features||'',genre:r.genre||'',barcode:r.barcode||''}));
+function normCode(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function duplicateRecord(candidate,excludeId=null){
+ const artist=String(candidate.artist||'').trim().toLocaleLowerCase(),title=String(candidate.title||'').trim().toLocaleLowerCase();
+ const barcode=String(candidate.barcode||'').replace(/\\D/g,'');
+ const catalog=normCode(candidate.catalog);
+ return records.find(r=>{
+  if(excludeId&&r.id===excludeId)return false;
+  const sameAlbum=String(r.artist||'').trim().toLocaleLowerCase()===artist&&String(r.title||'').trim().toLocaleLowerCase()===title;
+  const otherBarcode=String(r.barcode||'').replace(/\\D/g,'');
+  const otherCatalog=normCode(r.catalog);
+  if(barcode&&otherBarcode&&barcode===otherBarcode)return true;
+  if(sameAlbum&&catalog&&otherCatalog&&catalog===otherCatalog)return true;
+  const sameEdition=sameAlbum&&String(r.year||'')===String(candidate.year||'')&&String(r.format||'')===String(candidate.format||'')&&String(r.country||'').trim().toLowerCase()===String(candidate.country||'').trim().toLowerCase()&&String(r.edition||'').trim().toLowerCase()===String(candidate.edition||'').trim().toLowerCase();
+  return sameEdition&&!barcode&&!otherBarcode&&!catalog&&!otherCatalog;
+ });
+}
+function save(){try{localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes))}catch(err){alert('No se han podido guardar los cambios en este iPhone. Puede que el almacenamiento esté lleno. Exporta una copia de seguridad antes de continuar.');return false}try{render()}catch(err){console.error('Error al actualizar la vista:',err)}return true}
 function theme(){document.documentElement.dataset.theme=prefs.theme||'auto';document.documentElement.dataset.palette=prefs.palette||'vinyl';$('themeSelect').value=prefs.theme||'auto';document.querySelectorAll('.paletteSwatch').forEach(b=>{const selected=b.dataset.palette===(prefs.palette||'vinyl');b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',selected?'true':'false')});const scale=Math.min(140,Math.max(90,Number(prefs.fontScale)||100));document.documentElement.style.setProperty('--font-scale',scale/100);$('fontScale').value=scale;$('fontScaleValue').textContent=scale+'%'}
 function render(){
  $('total').textContent=records.length;$('sTotal').textContent=records.length;$('sWishes').textContent=wishes.length;
@@ -19,7 +35,7 @@ function render(){
  const q=$('search').value.toLowerCase(),sort=$('sort').value,fmt=$('filterFormat').value,col=$('filterColor').value,dec=$('filterDecade').value,genre=$('filterGenre').value,artist=$('filterArtist').value;
  const artistSelect=$('filterArtist'),selectedArtist=artistSelect.value,artists=[...new Set(records.map(r=>(r.artist||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));artistSelect.innerHTML='<option value="">Todos los artistas</option>'+artists.map(a=>'<option value="'+esc(a)+'">'+esc(a)+'</option>').join('');artistSelect.value=artists.includes(selectedArtist)?selectedArtist:'';
  const genreSelect=$('filterGenre'),selectedGenre=genreSelect.value,genres=[...new Set(records.map(r=>(r.genre||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));genreSelect.innerHTML='<option value="">Todos los géneros</option>'+genres.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');genreSelect.value=genres.includes(selectedGenre)?selectedGenre:'';
- let list=records.filter(r=>([r.artist,r.title,r.edition,r.catalog,r.label,r.features,r.notes,r.genre].join(' ')).toLowerCase().includes(q)&&(!genre||r.genre===genre)&&(!artist||r.artist===artist)&&(!fmt||r.format===fmt)&&(!col||(r.color||'').toLowerCase().includes(col.toLowerCase()))&&(!dec||(r.year&&Math.floor(Number(r.year)/10)*10===Number(dec))));
+ let list=records.filter(r=>([r.artist,r.title,r.edition,r.catalog,r.barcode,r.label,r.features,r.notes,r.genre].join(' ')).toLowerCase().includes(q)&&(!genre||r.genre===genre)&&(!artist||r.artist===artist)&&(!fmt||r.format===fmt)&&(!col||(r.color||'').toLowerCase().includes(col.toLowerCase()))&&(!dec||(r.year&&Math.floor(Number(r.year)/10)*10===Number(dec))));
  list.sort((a,b)=>sort==='title'?a.title.localeCompare(b.title):sort==='year'?(Number(b.year)||0)-(Number(a.year)||0):sort==='added'?(b.created||0)-(a.created||0):a.artist.localeCompare(b.artist));
  $('grid').innerHTML=list.map(r=>card(r,'record')).join('');$('empty').classList.toggle('hidden',records.length>0);
  let wl=wishes.filter(r=>([r.artist,r.title,r.edition,r.catalog,r.notes].join(' ')).toLowerCase().includes(q));
@@ -29,17 +45,17 @@ function coverImage(url,alt=''){return url?'<img src="'+esc(url)+'" alt="'+esc(a
 function readCover(file){return new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};im.onerror=no;im.src=rd.result};rd.onerror=no;rd.readAsDataURL(file)})}
 function card(r,type){return `<article class="record" data-id="${esc(r.id)}" data-type="${type}"><div class="cover">${coverImage(r.coverUrl,r.artist+' - '+r.title)}${r.coverUrl?'': '◉'}<em>${type==='wish'?'♡ POR ENCONTRAR':'MI COPIA'}</em></div><div class="info"><b>${esc(r.artist)}</b><span>${esc(r.title)}${r.year?' · '+esc(r.year):''}</span>${type==='wish'?'<small class="priority p-'+esc(r.priority||'media')+'">Prioridad '+esc(r.priority||'media')+'</small><div class="wishActions"><button type="button" class="secondary wishEdit">Editar</button><button type="button" class="primary wishMove">Ya lo he comprado</button></div>':''}</div></article>`}
 function view(name){currentView=name;['library','wishlist','stats'].forEach(v=>$(v).classList.toggle('hidden',v!==name));document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));}
-function openRecord(r=null){editing=r?.id||null;$('recordForm').reset();$('formTitle').textContent=r?'Editar vinilo':'Añadir vinilo';$('formEyebrow').textContent=r?'EDITAR REGISTRO':'NUEVO REGISTRO';if(r)Object.keys(r).forEach(k=>{if($('recordForm').elements[k])$('recordForm').elements[k].value=r[k]??''});$('formDialog').showModal()}
+function openRecord(r=null){editionSearchRun++;stopBarcodeScan();editing=r?.id||null;pendingRecordCoverUrl=r?.coverUrl||'';editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false;$('recordForm').reset();$('formTitle').textContent=r?'Editar vinilo':'Añadir vinilo';$('formEyebrow').textContent=r?'EDITAR REGISTRO':'NUEVO REGISTRO';if(r)Object.keys(r).forEach(k=>{if($('recordForm').elements[k])$('recordForm').elements[k].value=r[k]??''});$('formDialog').showModal()}
 function openWish(r=null){editingWish=r?.id||null;pendingWishCoverUrl=r?.coverUrl||'';$('wishForm').reset();$('wishTitle').textContent=r?'Editar deseo':'Añadir a deseos';if(r)Object.keys(r).forEach(k=>{if($('wishForm').elements[k])$('wishForm').elements[k].value=r[k]??''});$('wishCoverPreview').innerHTML=pendingWishCoverUrl?coverImage(pendingWishCoverUrl,'Portada del deseo'):'<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.toggle('hidden',!pendingWishCoverUrl);$('wishCoverResults').innerHTML='';$('wishDialog').showModal()}
 $('add').onclick=$('emptyAdd').onclick=$('bottomAdd').onclick=()=>openRecord();$('addWish').onclick=()=>openWish();
 $('closeForm').onclick=$('cancelForm').onclick=()=>$('formDialog').close();$('closeWish').onclick=$('cancelWish').onclick=()=>$('wishDialog').close();
 $('search').oninput=render;['sort','filterFormat','filterColor','filterDecade','filterGenre','filterArtist'].forEach(id=>$(id).onchange=render);
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
-$('recordForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=records.find(x=>x.id===editing);const item={id:editing||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),label:f.get('label'),genre:f.get('genre'),country:f.get('country'),format:f.get('format'),color:f.get('color'),catalog:f.get('catalog'),edition:f.get('edition'),features:f.get('features'),notes:f.get('notes'),coverUrl:old?.coverUrl||'',created:old?.created||Date.now()};records=editing?records.map(x=>x.id===editing?item:x):[item,...records];save();$('formDialog').close();editing=null};
-$('wishForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=wishes.find(x=>x.id===editingWish);const item={id:editingWish||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),country:f.get('country'),edition:f.get('edition'),color:f.get('color'),catalog:f.get('catalog'),priority:f.get('priority'),notes:f.get('notes'),coverUrl:pendingWishCoverUrl,created:old?.created||Date.now()};wishes=editingWish?wishes.map(x=>x.id===editingWish?item:x):[item,...wishes];save();$('wishDialog').close();editingWish=null};
+$('recordForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=records.find(x=>x.id===editing);const item={id:editing||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),label:f.get('label'),genre:f.get('genre'),country:f.get('country'),format:f.get('format'),color:f.get('color'),catalog:f.get('catalog'),barcode:f.get('barcode'),edition:f.get('edition'),features:f.get('features'),notes:f.get('notes'),coverUrl:pendingRecordCoverUrl||old?.coverUrl||'',created:old?.created||Date.now()};const duplicate=duplicateRecord(item,editing);if(duplicate){alert('Este disco ya está en tu colección: '+duplicate.artist+' — '+duplicate.title+(duplicate.barcode?' (código '+duplicate.barcode+')':duplicate.catalog?' (catálogo '+duplicate.catalog+')':'')+'. No se ha guardado otra copia.');return}const previousRecords=records;records=editing?records.map(x=>x.id===editing?item:x):[item,...records];if(!save()){records=previousRecords;return}$('formDialog').close();editing=null};
+$('wishForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=wishes.find(x=>x.id===editingWish);const item={id:editingWish||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),country:f.get('country'),edition:f.get('edition'),color:f.get('color'),catalog:f.get('catalog'),priority:f.get('priority'),notes:f.get('notes'),coverUrl:pendingWishCoverUrl,created:old?.created||Date.now()};const previousWishes=wishes;wishes=editingWish?wishes.map(x=>x.id===editingWish?item:x):[item,...wishes];if(!save()){wishes=previousWishes;return}$('wishDialog').close();editingWish=null};
 async function searchCover(artist,title,resultsId,onPick){
  const out=$(resultsId);if(!out)return;out.innerHTML='<p class="muted tip">Buscando portadas…</p>';
- const show=(items,note)=>{coverCandidates=items;out.innerHTML='<p class="muted tip">'+note+'</p>'+items.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\'none\'"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');out.onclick=e=>{const b=e.target.closest('[data-cover-index]');if(!b)return;const x=coverCandidates[Number(b.dataset.coverIndex)];if(x)onPick(x.coverUrl,x)}};
+ const show=(items,note)=>{coverCandidates=items;out.innerHTML='<p class="muted tip">'+note+'</p>'+items.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');out.onclick=e=>{const b=e.target.closest('[data-cover-index]');if(!b)return;const x=coverCandidates[Number(b.dataset.coverIndex)];if(x)onPick(x.coverUrl,x)}};
  try{
   const q=encodeURIComponent('release:"'+title.replace(/["\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\]/g,' ')+'"');
   const res=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+q);
@@ -57,7 +73,7 @@ async function searchCover(artist,title,resultsId,onPick){
   out.innerHTML='<p class="muted tip">No se han encontrado portadas para esta búsqueda.</p>';
  }catch(e){out.innerHTML='<p class="muted tip">No se ha podido conectar con los servicios de portadas. Inténtalo de nuevo más tarde.</p>'}
 }
-function details(r,type){const isWish=type==='wish';$('detail').innerHTML=`<div class="dialogHead"><div><p class="eyebrow">${isWish?'LISTA DE DESEOS':'FICHA DEL VINILO'}</p><h2>${esc(r.artist)}</h2></div><button class="ghost" id="closeDetail">✕</button></div><div class="detailCover">${coverImage(r.coverUrl,r.artist+' - '+r.title)||'◉'}</div><div class="coverTools"><div class="coverActions"><button class="secondary" id="uploadDetailCover">Subir imagen</button><button class="secondary" id="removeDetailCover">Quitar imagen</button></div><input id="detailCoverFile" type="file" accept="image/*"><button class="secondary" id="findCover">${r.coverUrl?'Cambiar portada':'Buscar portada'}</button><div id="coverResults"></div></div><h2 class="center">${esc(r.title)}</h2><p class="muted tip center">${esc(r.edition||'Edición sin especificar')}</p><div class="meta">${(isWish?[['Año',r.year],['País',r.country],['Color',r.color],['Catálogo',r.catalog],['Prioridad',r.priority],['Notas',r.notes]]:[['Año',r.year],['Tipo de música',r.genre],['Discográfica',r.label],['País',r.country],['Formato',r.format],['Color',r.color],['Catálogo',r.catalog],['Edición',r.edition],['Peculiaridades',r.features],['Notas personales',r.notes]]).map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'—')}</b></div>`).join('')}</div><div class="detailButtons">${isWish?'<button class="primary" id="moveToCollection">Ya lo he comprado</button>':''}<button class="secondary" id="editItem">Editar</button><button class="secondary" id="deleteItem">Eliminar</button></div>`;
+function details(r,type){const isWish=type==='wish';$('detail').innerHTML=`<div class="dialogHead"><div><p class="eyebrow">${isWish?'LISTA DE DESEOS':'FICHA DEL VINILO'}</p><h2>${esc(r.artist)}</h2></div><button class="ghost" id="closeDetail">✕</button></div><div class="detailCover">${coverImage(r.coverUrl,r.artist+' - '+r.title)||'◉'}</div><div class="coverTools"><div class="coverActions"><button class="secondary" id="uploadDetailCover">Subir imagen</button><button class="secondary" id="removeDetailCover">Quitar imagen</button></div><input id="detailCoverFile" type="file" accept="image/*"><button class="secondary" id="findCover">${r.coverUrl?'Cambiar portada':'Buscar portada'}</button><div id="coverResults"></div></div><h2 class="center">${esc(r.title)}</h2><p class="muted tip center">${esc(r.edition||'Edición sin especificar')}</p><div class="meta">${(isWish?[['Año',r.year],['País',r.country],['Color',r.color],['Catálogo',r.catalog],['Prioridad',r.priority],['Notas',r.notes]]:[['Año',r.year],['Tipo de música',r.genre],['Discográfica',r.label],['País',r.country],['Formato',r.format],['Color',r.color],['Catálogo',r.catalog],['Código de barras',r.barcode],['Edición',r.edition],['Peculiaridades',r.features],['Notas personales',r.notes]]).map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'—')}</b></div>`).join('')}</div><div class="detailButtons">${isWish?'<button class="primary" id="moveToCollection">Ya lo he comprado</button>':''}<button class="secondary" id="editItem">Editar</button><button class="secondary" id="deleteItem">Eliminar</button></div>`;
 $('detailDialog').showModal();coverTarget={id:r.id,type};coverCandidates=[];$('closeDetail').onclick=()=>$('detailDialog').close();$('removeDetailCover').disabled=!r.coverUrl;$('uploadDetailCover').onclick=()=>$('detailCoverFile').click();$('detailCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const url=await readCover(file),arr=coverTarget.type==='wish'?wishes:records,target=arr.find(x=>x.id===coverTarget.id);if(target){target.coverUrl=url;save();const box=$('detail').querySelector('.detailCover');if(box)box.innerHTML=coverImage(url,target.artist+' - '+target.title);$('removeDetailCover').disabled=false}}catch(err){alert('No se pudo guardar la imagen. Prueba con una foto mas pequena.')}e.target.value=''};$('removeDetailCover').onclick=()=>{if(!confirm('Quitar la imagen de este disco?'))return;const arr=coverTarget.type==='wish'?wishes:records,target=arr.find(x=>x.id===coverTarget.id);if(target){target.coverUrl='';save();$('detail').querySelector('.detailCover').innerHTML='◉';$('removeDetailCover').disabled=true}};
 $('findCover').onclick=()=>searchCover(r.artist,r.title,'coverResults',(url)=>{const arr=coverTarget.type==='wish'?wishes:records;const target=arr.find(x=>x.id===coverTarget.id);if(!target)return;target.coverUrl=url;save();const box=$('detail').querySelector('.detailCover');if(box)box.innerHTML=coverImage(url,target.artist+' - '+target.title);$('findCover').textContent='Cambiar portada';$('coverResults').innerHTML='<p class="muted tip">Portada guardada.</p>'});
 
@@ -71,4 +87,165 @@ $('backup').onclick=exportBackup;$('exportSettings').onclick=exportBackup;$('imp
 $('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const nr=Array.isArray(data)?data:data.records,nw=Array.isArray(data.wishes)?data.wishes:[];if(!Array.isArray(nr)||!nr.every(x=>x&&typeof x.artist==='string'&&typeof x.title==='string'))throw Error('Formato no válido');if(!confirm('La importación sustituirá la colección y la lista de deseos actuales. ¿Continuar?'))return;records=nr;wishes=nw;prefs=data.prefs||prefs;localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes));localStorage.setItem(PREF,JSON.stringify(prefs));theme();render();alert('Copia restaurada correctamente.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
 $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();$('themeSelect').onchange=e=>{prefs.theme=e.target.value;localStorage.setItem(PREF,JSON.stringify(prefs));theme()};document.querySelectorAll('.paletteSwatch').forEach(b=>b.onclick=()=>{prefs.palette=b.dataset.palette;localStorage.setItem(PREF,JSON.stringify(prefs));theme()});$('fontScale').oninput=e=>{const scale=Math.min(140,Math.max(90,Number(e.target.value)||100));prefs.fontScale=scale;document.documentElement.style.setProperty('--font-scale',scale/100);$('fontScaleValue').textContent=scale+'%'};$('fontScale').onchange=()=>localStorage.setItem(PREF,JSON.stringify(prefs));
 $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value.trim(),title=$('wishForm').elements.title.value.trim();if(!artist||!title){$('wishCoverResults').innerHTML='<p class="muted tip">Escribe primero el artista y el álbum.</p>';return}searchCover(artist,title,'wishCoverResults',url=>{pendingWishCoverUrl=url;$('wishCoverPreview').innerHTML=coverImage(url,'Portada del deseo');$('wishCoverResults').innerHTML='<p class="muted tip">Portada seleccionada. Se guardará al guardar el deseo.</p>'})};
-$('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};theme();render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+$('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
+let musicBrainzLastRequestAt=0;
+const waitMs=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function retryDelay(response,attempt){
+ const header=response?.headers?.get('Retry-After')||'';
+ const seconds=Number(header);
+ if(Number.isFinite(seconds)&&seconds>0)return Math.min(seconds,8)*1000;
+ const date=Date.parse(header);
+ if(Number.isFinite(date)&&date>Date.now())return Math.min(date-Date.now(),8000);
+ return attempt===1?1600:3200;
+}
+async function fetchMusicBrainz(url){
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  const wait=Math.max(0,1100-(Date.now()-musicBrainzLastRequestAt));
+  if(wait)await waitMs(wait);
+  musicBrainzLastRequestAt=Date.now();
+  try{
+   const response=await fetch(url);
+   if(![429,500,502,503,504].includes(response.status))return response;
+   if(attempt===2)return response;
+   await waitMs(retryDelay(response,attempt+1));
+  }catch(error){
+   lastError=error;
+   if(attempt===2)throw error;
+   await waitMs(attempt===0?1600:3200);
+  }
+ }
+ if(lastError)throw lastError;
+ throw new Error('MusicBrainz no disponible');
+}
+async function fetchWithRetry(url,attempts=3){
+ let lastError;
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{
+   const response=await fetch(url);
+   if(![429,500,502,503,504].includes(response.status)||attempt===attempts-1)return response;
+   await waitMs(retryDelay(response,attempt+1));
+  }catch(error){
+   lastError=error;
+   if(attempt===attempts-1)throw error;
+   await waitMs(attempt===0?1200:2600);
+  }
+ }
+ if(lastError)throw lastError;
+ throw new Error('Servicio temporalmente no disponible');
+}
+async function findEditionByBarcodeOnce(){
+ const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
+ const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'',catalog=f.elements.catalog?.value.trim()||'';
+ const run=++editionSearchRun;
+ if(barcode&&!/^[0-9]{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">El código debe tener entre 8 y 14 cifras. También puedes dejarlo vacío y buscar por artista y álbum.</p>';return}
+ if(!barcode&&!catalog&&(!artist||!title)){out.innerHTML='<p class="muted tip">Para buscar sin código de barras, escribe el artista y el álbum. También puedes buscar por número de catálogo.</p>';return}
+ button.disabled=true;out.innerHTML='<p class="muted tip">Buscando en MusicBrainz y Apple…</p>';editionMatches=[];
+ const mbMatches=[], barcodeVariants=barcode?[barcode]:[];
+ if(barcode.length===13&&barcode.startsWith('0'))barcodeVariants.push(barcode.slice(1));
+ if(barcode.length===12)barcodeVariants.push('0'+barcode);
+ const queries=[];
+ barcodeVariants.forEach(code=>queries.push('barcode:'+code));
+ if(catalog)queries.push('catno:"'+catalog.replace(/["\\]/g,' ')+'"');
+ if(artist&&title)queries.push('release:"'+title.replace(/["\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\]/g,' ')+'"');
+ const seenReleaseIds=new Set();
+ for(const query of queries){
+  if(run!==editionSearchRun)return;
+  try{
+   const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+encodeURIComponent(query));
+   if(response.ok){
+    const data=await response.json();
+    (data.releases||[]).filter(x=>x.id&&!seenReleaseIds.has(x.id)).forEach(x=>{
+     seenReleaseIds.add(x.id);
+     const releaseArtist=(x['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
+     const labels=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
+     mbMatches.push({source:'MusicBrainz',id:x.id,artist:releaseArtist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:'',detail:['MusicBrainz',x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Catálogo sin indicar','Formato por comprobar'].join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'});
+    });
+   }
+  }catch(e){}
+ }
+ let appleMatches=[];
+ if(barcode){
+  for(const code of barcodeVariants){
+   for(const country of ['es','us','gb','jp']){
+    if(run!==editionSearchRun)return;
+    try{
+     const response=await fetchWithRetry('https://itunes.apple.com/lookup?upc='+encodeURIComponent(code)+'&entity=album&country='+country);
+     if(response.ok){const data=await response.json(),items=(data.results||[]).filter(x=>x.wrapperType==='collection'||x.collectionType==='Album');if(items.length){appleMatches=items;break}}
+    }catch(e){}
+   }
+   if(appleMatches.length)break;
+  }
+ }
+ if(artist&&title){
+  try{
+   const response=await fetchWithRetry('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=15&country=es');
+   if(response.ok){const data=await response.json();appleMatches=[...appleMatches,...(data.results||[])];}
+  }catch(e){}
+ }
+ appleMatches=appleMatches.filter(x=>x.collectionName&&x.artistName).map(x=>({
+  source:'Apple Music',appleId:x.collectionId,artist:x.artistName,title:x.collectionName,year:(x.releaseDate||'').slice(0,4),country:'',label:'',catalog:'',format:'',
+  detail:['Apple Music',(x.releaseDate||'').slice(0,4)||'Año sin indicar','Portada general; edición física sin confirmar'].join(' · '),
+  coverUrl:(x.artworkUrl100||'').replace(/\d+x\d+bb\./,'600x600bb.')
+ }));
+ if(run!==editionSearchRun)return;
+ const seen=new Set();
+ editionMatches=[...mbMatches,...appleMatches].filter(x=>{
+  const key=(x.artist+'|'+x.title+'|'+x.year).toLowerCase();
+  if(seen.has(key))return false;seen.add(key);return true;
+ });
+ if(!editionMatches.length){
+  out.innerHTML='<p class="muted tip">No hemos encontrado coincidencias con esos datos. Prueba a escribir el artista y el álbum, o el número de catálogo, y pulsa Buscar edición otra vez. También puedes completar la ficha manualmente.</p>';
+  return;
+ }
+ out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) resultado(s). Se han combinado búsquedas por código, catálogo y/o artista y álbum. Comprueba que coincidan con tu edición física.</p>'+
+  editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar estos datos</button></div></div>').join('');
+}
+async function findEditionByBarcode(){
+ const button=$('findEdition');
+ try{await findEditionByBarcodeOnce()}
+ finally{if(editionSearchRun>=0)button.disabled=false}
+}
+$('findEdition').addEventListener('click',findEditionByBarcode);
+$('editionResults').addEventListener('click',async e=>{
+ const button=e.target.closest('[data-edition-index]');if(!button)return;
+ const x=editionMatches[Number(button.dataset.editionIndex)];if(!x)return;
+ const out=$('editionResults'),f=$('recordForm');
+ button.disabled=true;
+ if(x.source==='Apple Music'){
+  const values={artist:x.artist,title:x.title,year:x.year};
+  Object.keys(values).forEach(k=>{if(f.elements[k]&&values[k])f.elements[k].value=values[k]});
+  f.elements.barcode.value=$('barcodeInput').value.trim();
+  pendingRecordCoverUrl=x.coverUrl||'';
+  out.innerHTML='<p class="muted tip">Datos de Apple seleccionados. Apple no confirma el prensado ni el formato físico: completa y revisa discográfica, país, catálogo y edición antes de guardar.</p>';
+  return;
+ }
+ out.insertAdjacentHTML('beforeend','<p class="muted tip">Completando los datos de MusicBrainz…</p>');
+ try{
+  const response=await fetchMusicBrainz('https://musicbrainz.org/ws/2/release/'+x.id+'?fmt=json&inc=artist-credits+labels+media');
+  if(!response.ok)throw Error('No se pudo ampliar la ficha');
+  const full=await response.json();
+  const artist=(full['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
+  const labels=(full['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
+  const media=full.media||[],first=media.find(m=>/vinyl/i.test(m.format||''))||media[0],formatText=first?.format||'';
+  let format='';
+  if(media.length>1)format=media.length+'×LP';
+  else if(/7/i.test(formatText))format='7”';
+  else if(/10/i.test(formatText))format='10”';
+  else if(/12/i.test(formatText))format='12”';
+  else if(/vinyl/i.test(formatText))format='LP';
+  else if(formatText)format='Otro';
+  const values={artist:artist||x.artist,title:full.title||x.title,year:(full.date||x.year||'').slice(0,4),country:full.country||x.country,label:labels[0]?.split(' · ')[0]||x.label,catalog:labels.join(', ')||x.catalog,format};
+  Object.keys(values).forEach(k=>{if(f.elements[k]&&values[k])f.elements[k].value=values[k]});
+  f.elements.barcode.value=$('barcodeInput').value.trim();pendingRecordCoverUrl=x.coverUrl||'';
+  out.innerHTML='<p class="muted tip">Edición seleccionada y datos ampliados. Revisa la ficha antes de guardar.</p>';
+ }catch(err){button.disabled=false;out.insertAdjacentHTML('beforeend','<p class="muted tip">No se pudieron ampliar los datos; puedes revisar y completar la ficha manualmente.</p>')}
+});
+let barcodeReader=null,barcodeHandled=false;
+const scanBarcodeButton=$('scanBarcode'),stopBarcodeButton=$('stopBarcode'),scannerBox=$('scannerBox'),barcodeVideo=$('barcodeVideo');
+function stopBarcodeScan(){try{barcodeReader?.reset()}catch(e){}barcodeReader=null;if(barcodeVideo?.srcObject){barcodeVideo.srcObject.getTracks().forEach(t=>t.stop());barcodeVideo.srcObject=null}scannerBox?.classList.add('hidden');stopBarcodeButton?.classList.add('hidden');scanBarcodeButton?.classList.remove('hidden')}
+scanBarcodeButton?.addEventListener('click',async()=>{barcodeHandled=false;if(!window.ZXingBrowser){$('scannerStatus').textContent='No se ha podido cargar el lector. Comprueba la conexión e inténtalo de nuevo.';scannerBox.classList.remove('hidden');return}try{scannerBox.classList.remove('hidden');$('scannerStatus').textContent='Solicitando acceso a la cámara…';scanBarcodeButton.classList.add('hidden');stopBarcodeButton.classList.remove('hidden');barcodeReader=new ZXingBrowser.BrowserMultiFormatReader();await barcodeReader.decodeFromVideoDevice(undefined,barcodeVideo,(result,error)=>{if(result&&!barcodeHandled){barcodeHandled=true;const code=result.getText();$('barcodeInput').value=code;$('scannerStatus').textContent='Código leído: '+code;stopBarcodeScan();$('barcodeInput').focus();setTimeout(()=>{const searchButton=$('findEdition');if(searchButton&&!searchButton.disabled)searchButton.click()},500)}});$('scannerStatus').textContent='Enfoca el código de barras dentro del recuadro.'}catch(err){stopBarcodeScan();scannerBox.classList.remove('hidden');$('scannerStatus').textContent=err?.name==='NotAllowedError'?'No hay permiso para usar la cámara. Actívalo en los ajustes de Safari.':'No se pudo iniciar la cámara. Abre la app desde Safari con conexión HTTPS.'}});
+stopBarcodeButton?.addEventListener('click',stopBarcodeScan);
+$('formDialog').addEventListener('close',()=>{editionSearchRun++;stopBarcodeScan();editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false});$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
+$('recordForm').addEventListener('submit',stopBarcodeScan);
+theme();render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
