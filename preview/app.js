@@ -54,24 +54,55 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset
 $('recordForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=records.find(x=>x.id===editing);const item={id:editing||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),label:f.get('label'),genre:f.get('genre'),country:f.get('country'),format:f.get('format'),color:f.get('color'),catalog:f.get('catalog'),barcode:f.get('barcode'),edition:f.get('edition'),features:f.get('features'),spotifyUrl:f.get('spotifyUrl').trim(),notes:f.get('notes'),coverUrl:pendingRecordCoverUrl||old?.coverUrl||'',created:old?.created||Date.now()};if(item.spotifyUrl&&!/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?album\/[A-Za-z0-9]+(?:\?.*)?$/i.test(item.spotifyUrl)){alert('Introduce un enlace válido de un álbum de Spotify (open.spotify.com/album/…).');return}const duplicate=duplicateRecord(item,editing);if(duplicate){alert('Este disco ya está en tu colección: '+duplicate.artist+' — '+duplicate.title+(duplicate.barcode?' (código '+duplicate.barcode+')':duplicate.catalog?' (catálogo '+duplicate.catalog+')':'')+'. No se ha guardado otra copia.');return}const previousRecords=records;records=editing?records.map(x=>x.id===editing?item:x):[item,...records];if(!save()){records=previousRecords;return}$('formDialog').close();editing=null};
 $('wishForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=wishes.find(x=>x.id===editingWish);const item={id:editingWish||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),country:f.get('country'),edition:f.get('edition'),color:f.get('color'),catalog:f.get('catalog'),priority:f.get('priority'),notes:f.get('notes'),coverUrl:pendingWishCoverUrl,created:old?.created||Date.now()};const previousWishes=wishes;wishes=editingWish?wishes.map(x=>x.id===editingWish?item:x):[item,...wishes];if(!save()){wishes=previousWishes;return}$('wishDialog').close();editingWish=null};
 async function searchCover(artist,title,resultsId,onPick){
- const out=$(resultsId);if(!out)return;out.innerHTML='<p class="muted tip">Buscando portadas…</p>';
- const show=(items,note)=>{coverCandidates=items;out.innerHTML='<p class="muted tip">'+note+'</p>'+items.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.remove()"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');out.onclick=e=>{const b=e.target.closest('[data-cover-index]');if(!b)return;const x=coverCandidates[Number(b.dataset.coverIndex)];if(x)onPick(x.coverUrl,x)}};
+ const out=$(resultsId);if(!out)return;
+ out.innerHTML='<p class="muted tip">Buscando en varias fuentes…</p>';
+ const found=[],seen=new Set();let services=0;
+ const add=(url,item)=>{if(!url||seen.has(url))return;seen.add(url);found.push({...item,coverUrl:url})};
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const show=()=>{
+  coverCandidates=found.slice(0,40);
+  if(!coverCandidates.length){out.innerHTML='<p class="muted tip">No se han encontrado imágenes. Prueba con otra escritura del artista o álbum, o sube la portada manualmente.</p>';return}
+  out.innerHTML='<p class="muted tip">'+coverCandidates.length+' portadas encontradas. Se combinan imágenes de ediciones y portadas generales; comprueba la edición antes de elegir.</p>'+coverCandidates.map((x,n)=>'<div class="coverCandidate"><img src="'+esc(x.coverUrl)+'" alt="" loading="lazy" onerror="this.closest(\'.coverCandidate\').remove()"><div><b>'+esc(x.title)+'</b><small>'+esc(x.artist||artist)+' · '+esc(x.detail||'Portada del álbum')+'</small><button type="button" class="secondary" data-cover-index="'+n+'">Usar esta portada</button></div></div>').join('');
+  out.onclick=e=>{const b=e.target.closest('[data-cover-index]');if(!b)return;const x=coverCandidates[Number(b.dataset.coverIndex)];if(x)onPick(x.coverUrl,x)};
+ };
+ const qArtist=artist.replace(/["\\\\]/g,' ').trim(),qTitle=title.replace(/["\\\\]/g,' ').trim();
  try{
-  const q=encodeURIComponent('release:"'+title.replace(/["\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\]/g,' ')+'"');
-  const res=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+q);
-  if(!res.ok)throw Error('MusicBrainz unavailable');
-  const data=await res.json();
-  const items=(data.releases||[]).filter(x=>x.id).map(x=>({title:x.title,artist:(x['artist-credit']||[]).map(v=>v.name||v.artist?.name||'').join(''),detail:[x.date||'Año sin indicar',x.country||'País sin indicar',(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean).join(', ')].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-500'}));
-  if(items.length){show(items,'Ediciones registradas en MusicBrainz. Algunas pueden no tener imagen disponible.');return}
+  const q=encodeURIComponent('release:"'+qTitle+'" AND artist:"'+qArtist+'"');
+  const res=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=25&query='+q);
+  if(res.ok){
+   services++;
+   const data=await res.json();
+   (data.releases||[]).filter(x=>x.id).forEach(x=>{
+    const a=(x['artist-credit']||[]).map(v=>v.name||v.artist?.name||'').join('');
+    const label=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean).join(', ');
+    add('https://coverartarchive.org/release/'+x.id+'/front-500',{title:x.title||title,artist:a,detail:['MusicBrainz · edición',x.date||'Año sin indicar',x.country||'País sin indicar',label].filter(Boolean).join(' · ')});
+   });
+  }
  }catch(e){}
+ await wait(1100);
  try{
-  const res=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(artist+' '+title)+'&entity=album&limit=12&country=es');
-  if(!res.ok)throw Error('iTunes unavailable');
-  const data=await res.json();
-  const items=(data.results||[]).filter(x=>x.artworkUrl100).map(x=>({title:x.collectionName||title,artist:x.artistName||artist,detail:[x.releaseDate?.slice(0,4)||'Año sin indicar',x.primaryGenreName||'Portada general del álbum'].join(' · '),coverUrl:x.artworkUrl100.replace(/\d+x\d+bb\./,'600x600bb.')}));
-  if(items.length){show(items,'No hay imagen de una edición concreta. Estas son portadas generales del álbum: comprueba que sea la correcta antes de guardarla.');return}
-  out.innerHTML='<p class="muted tip">No se han encontrado portadas para esta búsqueda.</p>';
- }catch(e){out.innerHTML='<p class="muted tip">No se ha podido conectar con los servicios de portadas. Inténtalo de nuevo más tarde.</p>'}
+  const q=encodeURIComponent('releasegroup:"'+qTitle+'" AND artist:"'+qArtist+'"');
+  const res=await fetch('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=20&query='+q);
+  if(res.ok){
+   services++;
+   const data=await res.json();
+   (data['release-groups']||[]).filter(x=>x.id).forEach(x=>{
+    const a=(x['artist-credit']||[]).map(v=>v.name||v.artist?.name||'').join('');
+    add('https://coverartarchive.org/release-group/'+x.id+'/front-500',{title:x.title||title,artist:a,detail:['MusicBrainz · portada del álbum',x['first-release-date']||'Año sin indicar'].join(' · ')});
+   });
+  }
+ }catch(e){}
+ for(const country of ['es','us','gb','jp']){
+  try{
+   const res=await fetch('https://itunes.apple.com/search?term='+encodeURIComponent(qArtist+' '+qTitle)+'&entity=album&limit=25&country='+country);
+   if(!res.ok)continue;
+   services++;
+   const data=await res.json();
+   (data.results||[]).filter(x=>x.artworkUrl100).forEach(x=>add(x.artworkUrl100.replace(/\d+x\d+bb\./,'600x600bb.'),{title:x.collectionName||title,artist:x.artistName||artist,detail:['Apple Music · portada general',x.releaseDate?.slice(0,4)||'Año sin indicar',x.primaryGenreName||''].filter(Boolean).join(' · ')}));
+  }catch(e){}
+ }
+ show();
+ if(!services&&!found.length)out.innerHTML='<p class="muted tip">No se ha podido conectar con los servicios de portadas. Inténtalo más tarde o sube la imagen manualmente.</p>';
 }
 function details(r,type){const isWish=type==='wish';$('detail').innerHTML=`<div class="dialogHead"><div><p class="eyebrow">${isWish?'LISTA DE DESEOS':'FICHA DEL VINILO'}</p><h2>${esc(r.artist)}</h2></div><button class="ghost" id="closeDetail">✕</button></div><div class="detailCover">${coverImage(r.coverUrl,r.artist+' - '+r.title)||'◉'}</div><div class="coverTools"><div class="coverActions"><button class="secondary" id="uploadDetailCover">Subir imagen</button><button class="secondary" id="removeDetailCover">Quitar imagen</button></div><input id="detailCoverFile" type="file" accept="image/*"><button class="secondary" id="findCover">${r.coverUrl?'Cambiar portada':'Buscar portada'}</button><div id="coverResults"></div></div><h2 class="center">${esc(r.title)}</h2><p class="muted tip center">${esc(r.edition||'Edición sin especificar')}</p><div class="meta">${(isWish?[['Año',r.year],['País',r.country],['Color',r.color],['Catálogo',r.catalog],['Prioridad',r.priority],['Notas',r.notes]]:[['Año',r.year],['Tipo de música',r.genre],['Discográfica',r.label],['País',r.country],['Formato',r.format],['Color',r.color],['Catálogo',r.catalog],['Código de barras',r.barcode],['Edición',r.edition],['Peculiaridades',r.features],['Notas personales',r.notes],['Enlace Spotify',r.spotifyUrl]]).map(([k,v])=>`<div class="${k==='Notas personales'||k==='Enlace Spotify'?'wide':''}"><span>${k}</span><b>${k==='Enlace Spotify'&&/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?album\/[A-Za-z0-9]+(?:\?.*)?$/i.test(String(v||''))?'<a class="spotifyLink" href="'+esc(v)+'" target="_blank" rel="noopener noreferrer">Abrir álbum en Spotify ↗</a>':esc(v||'—')}</b></div>`).join('')}</div><div class="detailButtons">${isWish?'<button class="primary" id="moveToCollection">Ya lo he comprado</button>':''}<button class="secondary" id="editItem">Editar</button><button class="secondary" id="deleteItem">Eliminar</button></div>`;
 $('detailDialog').showModal();coverTarget={id:r.id,type};coverCandidates=[];$('closeDetail').onclick=()=>$('detailDialog').close();$('removeDetailCover').disabled=!r.coverUrl;$('uploadDetailCover').onclick=()=>$('detailCoverFile').click();$('detailCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const url=await readCover(file),arr=coverTarget.type==='wish'?wishes:records,target=arr.find(x=>x.id===coverTarget.id);if(target){target.coverUrl=url;save();const box=$('detail').querySelector('.detailCover');if(box)box.innerHTML=coverImage(url,target.artist+' - '+target.title);$('removeDetailCover').disabled=false}}catch(err){alert('No se pudo guardar la imagen. Prueba con una foto mas pequena.')}e.target.value=''};$('removeDetailCover').onclick=()=>{if(!confirm('Quitar la imagen de este disco?'))return;const arr=coverTarget.type==='wish'?wishes:records,target=arr.find(x=>x.id===coverTarget.id);if(target){target.coverUrl='';save();$('detail').querySelector('.detailCover').innerHTML='◉';$('removeDetailCover').disabled=true}};
