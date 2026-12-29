@@ -62,3 +62,10 @@ header{height:auto;min-height:66px;padding:calc(8px + env(safe-area-inset-top)) 
 #grid.list-view .info b,#grid.list-view .info span{white-space:normal;overflow:visible;text-overflow:clip}
 #grid.list-view .cover:after{inset:12%}
 @media(max-width:390px){.collectionControls{gap:5px}.section-title select#sort{min-width:116px;font-size:13px;padding:10px 8px}.layoutSwitch button{min-width:30px;padding:6px}}
+
+/* Ordenación y selector de vista en una misma fila bajo Mis discos */
+.collectionFilterRow{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 14px}
+.collectionFilterRow>label{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0;color:var(--muted);font-size:12px}
+.collectionFilterRow select{width:100%;font-size:14px;font-weight:600;min-width:0;padding:11px 12px}
+.collectionFilterRow .layoutSwitch{flex-shrink:0;align-self:end}
+@media(max-width:390px){.collectionFilterRow{gap:8px}.collectionFilterRow select{font-size:13px;padding:10px 8px}}
