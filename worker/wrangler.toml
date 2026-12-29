@@ -1,3 +1,4 @@
 name = "vinyl-collection-discogs"
 main = "src/index.js"
 compatibility_date = "2026-12-29"
+# Trigger deployment from the connected Git repository.
