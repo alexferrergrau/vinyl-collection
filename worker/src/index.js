@@ -13,14 +13,26 @@ function cors(origin) {
   return headers;
 }
 
-function json(data, status, origin) {
+function json(data, status, origin, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status: status || 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...cors(origin)
+      ...cors(origin),
+      ...extraHeaders
     }
   });
+}
+
+function discogsError(response, body, origin) {
+  return json({
+    error: body.message || "Discogs request failed",
+    discogs_http_status: response.status,
+    rate_limit: response.headers.get("X-Discogs-Ratelimit"),
+    rate_limit_used: response.headers.get("X-Discogs-Ratelimit-Used"),
+    rate_limit_remaining: response.headers.get("X-Discogs-Ratelimit-Remaining"),
+    retry_after: response.headers.get("Retry-After")
+  }, response.status, origin);
 }
 
 export default {
@@ -58,7 +70,7 @@ export default {
         const response = await fetch(api.toString(), { headers });
         const body = await response.json();
         if (!response.ok) {
-          return json({ error: body.message || "Discogs search failed" }, response.status, origin);
+          return discogsError(response, body, origin);
         }
         return json({
           results: (body.results || []).map(item => ({
@@ -81,7 +93,7 @@ export default {
         const response = await fetch("https://api.discogs.com/releases/" + match[1], { headers });
         const body = await response.json();
         if (!response.ok) {
-          return json({ error: body.message || "Discogs release lookup failed" }, response.status, origin);
+          return discogsError(response, body, origin);
         }
         return json(body, 200, origin);
       }
