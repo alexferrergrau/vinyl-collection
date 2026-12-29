@@ -10,6 +10,22 @@ function load(key,fallback){try{const x=JSON.parse(localStorage.getItem(key));re
 let records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], editionSearchRun=0, prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
 if(!Array.isArray(records))records=initial.slice();if(!Array.isArray(wishes))wishes=[];
 records=records.map(r=>({...r,label:r.label||'',features:r.features||'',genre:r.genre||'',barcode:r.barcode||''}));
+function normCode(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function duplicateRecord(candidate,excludeId=null){
+ const artist=String(candidate.artist||'').trim().toLocaleLowerCase(),title=String(candidate.title||'').trim().toLocaleLowerCase();
+ const barcode=String(candidate.barcode||'').replace(/\\D/g,'');
+ const catalog=normCode(candidate.catalog);
+ return records.find(r=>{
+  if(excludeId&&r.id===excludeId)return false;
+  const sameAlbum=String(r.artist||'').trim().toLocaleLowerCase()===artist&&String(r.title||'').trim().toLocaleLowerCase()===title;
+  const otherBarcode=String(r.barcode||'').replace(/\\D/g,'');
+  const otherCatalog=normCode(r.catalog);
+  if(barcode&&otherBarcode&&barcode===otherBarcode)return true;
+  if(sameAlbum&&catalog&&otherCatalog&&catalog===otherCatalog)return true;
+  const sameEdition=sameAlbum&&String(r.year||'')===String(candidate.year||'')&&String(r.format||'')===String(candidate.format||'')&&String(r.country||'').trim().toLowerCase()===String(candidate.country||'').trim().toLowerCase()&&String(r.edition||'').trim().toLowerCase()===String(candidate.edition||'').trim().toLowerCase();
+  return sameEdition&&!barcode&&!otherBarcode&&!catalog&&!otherCatalog;
+ });
+}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes))}catch(err){alert('No se han podido guardar los cambios en este iPhone. Puede que el almacenamiento esté lleno. Exporta una copia de seguridad antes de continuar.');return false}try{render()}catch(err){console.error('Error al actualizar la vista:',err)}return true}
 function theme(){document.documentElement.dataset.theme=prefs.theme||'auto';document.documentElement.dataset.palette=prefs.palette||'vinyl';$('themeSelect').value=prefs.theme||'auto';document.querySelectorAll('.paletteSwatch').forEach(b=>{const selected=b.dataset.palette===(prefs.palette||'vinyl');b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',selected?'true':'false')});const scale=Math.min(140,Math.max(90,Number(prefs.fontScale)||100));document.documentElement.style.setProperty('--font-scale',scale/100);$('fontScale').value=scale;$('fontScaleValue').textContent=scale+'%'}
 function render(){
@@ -35,7 +51,7 @@ $('add').onclick=$('emptyAdd').onclick=$('bottomAdd').onclick=()=>openRecord();$
 $('closeForm').onclick=$('cancelForm').onclick=()=>$('formDialog').close();$('closeWish').onclick=$('cancelWish').onclick=()=>$('wishDialog').close();
 $('search').oninput=render;['sort','filterFormat','filterColor','filterDecade','filterGenre','filterArtist'].forEach(id=>$(id).onchange=render);
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));
-$('recordForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=records.find(x=>x.id===editing);const item={id:editing||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),label:f.get('label'),genre:f.get('genre'),country:f.get('country'),format:f.get('format'),color:f.get('color'),catalog:f.get('catalog'),barcode:f.get('barcode'),edition:f.get('edition'),features:f.get('features'),notes:f.get('notes'),coverUrl:pendingRecordCoverUrl||old?.coverUrl||'',created:old?.created||Date.now()};const previousRecords=records;records=editing?records.map(x=>x.id===editing?item:x):[item,...records];if(!save()){records=previousRecords;return}$('formDialog').close();editing=null};
+$('recordForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=records.find(x=>x.id===editing);const item={id:editing||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),label:f.get('label'),genre:f.get('genre'),country:f.get('country'),format:f.get('format'),color:f.get('color'),catalog:f.get('catalog'),barcode:f.get('barcode'),edition:f.get('edition'),features:f.get('features'),notes:f.get('notes'),coverUrl:pendingRecordCoverUrl||old?.coverUrl||'',created:old?.created||Date.now()};const duplicate=duplicateRecord(item,editing);if(duplicate){alert('Este disco ya está en tu colección: '+duplicate.artist+' — '+duplicate.title+(duplicate.barcode?' (código '+duplicate.barcode+')':duplicate.catalog?' (catálogo '+duplicate.catalog+')':'')+'. No se ha guardado otra copia.');return}const previousRecords=records;records=editing?records.map(x=>x.id===editing?item:x):[item,...records];if(!save()){records=previousRecords;return}$('formDialog').close();editing=null};
 $('wishForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),old=wishes.find(x=>x.id===editingWish);const item={id:editingWish||crypto.randomUUID(),artist:f.get('artist').trim(),title:f.get('title').trim(),year:f.get('year'),country:f.get('country'),edition:f.get('edition'),color:f.get('color'),catalog:f.get('catalog'),priority:f.get('priority'),notes:f.get('notes'),coverUrl:pendingWishCoverUrl,created:old?.created||Date.now()};const previousWishes=wishes;wishes=editingWish?wishes.map(x=>x.id===editingWish?item:x):[item,...wishes];if(!save()){wishes=previousWishes;return}$('wishDialog').close();editingWish=null};
 async function searchCover(artist,title,resultsId,onPick){
  const out=$(resultsId);if(!out)return;out.innerHTML='<p class="muted tip">Buscando portadas…</p>';
