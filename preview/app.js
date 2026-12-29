@@ -73,21 +73,34 @@ $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').
 $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value.trim(),title=$('wishForm').elements.title.value.trim();if(!artist||!title){$('wishCoverResults').innerHTML='<p class="muted tip">Escribe primero el artista y el álbum.</p>';return}searchCover(artist,title,'wishCoverResults',url=>{pendingWishCoverUrl=url;$('wishCoverPreview').innerHTML=coverImage(url,'Portada del deseo');$('wishCoverResults').innerHTML='<p class="muted tip">Portada seleccionada. Se guardará al guardar el deseo.</p>'})};
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
 async function findEditionByBarcode(){
- const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition');
- if(!/^\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
- button.disabled=true;out.innerHTML='<p class="muted tip">Buscando ediciones en vinilo…</p>';editionMatches=[];
+ const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
+ if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ button.disabled=true;out.innerHTML='<p class="muted tip">Buscando el código en MusicBrainz…</p>';editionMatches=[];
  try{
-  const query=encodeURIComponent('barcode:'+barcode+' AND format:vinyl');
-  const response=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+query);
+  let data=null,searchMode='barcode';
+  const barcodeQuery=encodeURIComponent('barcode:'+barcode);
+  let response=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=20&query='+barcodeQuery);
   if(!response.ok)throw Error('MusicBrainz HTTP '+response.status);
-  const data=await response.json();
-  editionMatches=(data.releases||[]).filter(x=>x.id).map(x=>{
+  data=await response.json();
+  let releases=data.releases||[];
+  if(!releases.length){
+   const artist=f.elements.artist?.value.trim()||'',title=f.elements.title?.value.trim()||'';
+   if(artist&&title){
+    searchMode='artist/title';
+    const altQuery=encodeURIComponent('release:"'+title.replace(/["\\\\]/g,' ')+'" AND artist:"'+artist.replace(/["\\\\]/g,' ')+'"');
+    response=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=12&query='+altQuery);
+    if(!response.ok)throw Error('MusicBrainz HTTP '+response.status);
+    data=await response.json();releases=data.releases||[];
+   }
+  }
+  editionMatches=releases.filter(x=>x.id).map(x=>{
    const artist=(x['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
    const labels=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
-   return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:'LP',detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Catálogo sin indicar','Vinilo; formato por confirmar'].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
+   return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:'',detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Catálogo sin indicar','Formato por comprobar'].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
   });
-  if(!editionMatches.length){out.innerHTML='<p class="muted tip">MusicBrainz no tiene una edición en vinilo asociada a este código. Puedes completar la ficha manualmente o probar otro código.</p>';return}
-  out.innerHTML='<p class="muted tip">'+editionMatches.length+' edición(es) en vinilo. Selecciona la que coincida con tu ejemplar.</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\'none\'"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
+  if(!editionMatches.length){out.innerHTML='<p class="muted tip">MusicBrainz no ha encontrado coincidencias para este código. Comprueba el número o completa artista y álbum para buscar por título.</p>';return}
+  const note=searchMode==='barcode'?'Coincidencias encontradas por código de barras. Comprueba que artista, álbum y edición correspondan a tu disco.':'No se encontró el código, pero sí posibles ediciones por artista y álbum. Comprueba que sea la correcta.';
+  out.innerHTML='<p class="muted tip">'+editionMatches.length+' posible(s) edición(es). '+note+'</p>'+editionMatches.map((x,i)=>'<div class="coverCandidate editionCandidate"><img src="'+esc(x.coverUrl)+'" alt="" onerror="this.style.display=\\'none\\'"><div><b>'+esc(x.artist)+' — '+esc(x.title)+'</b><small>'+esc(x.detail)+'</small><button type="button" class="secondary" data-edition-index="'+i+'">Usar esta edición</button></div></div>').join('');
  }catch(err){out.innerHTML='<p class="muted tip">No se pudo consultar MusicBrainz ('+esc(err.message||'error de conexión')+'). Puedes guardar la ficha manualmente.</p>'}
  finally{button.disabled=false}
 }
