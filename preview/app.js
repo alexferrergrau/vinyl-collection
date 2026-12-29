@@ -90,7 +90,7 @@ async function fetchMusicBrainz(url){
 async function findEditionByBarcode(){
  const barcode=$('barcodeInput').value.trim(),out=$('editionResults'),button=$('findEdition'),f=$('recordForm');
  const run=++editionSearchRun;
- if(!/^\\d{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
+ if(!/^[0-9]{8,14}$/.test(barcode)){out.innerHTML='<p class="muted tip">Introduce un código EAN/UPC válido (entre 8 y 14 cifras).</p>';return}
  button.disabled=true;out.innerHTML='<p class="muted tip">Buscando en MusicBrainz y Apple…</p>';editionMatches=[];
  const mbMatches=[], barcodeVariants=[barcode];
  if(barcode.length===13&&barcode.startsWith('0'))barcodeVariants.push(barcode.slice(1));
