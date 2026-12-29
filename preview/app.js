@@ -82,10 +82,10 @@ async function findEditionByBarcode(){
   if(!response.ok)throw Error('HTTP '+response.status);
   const data=await response.json();
   editionMatches=(data.releases||[]).filter(x=>x.id).map(x=>{
-   const artist=(x['artist-credit']||[]).map(v=>v.name||v.artist?.name||v.joinphrase||'').join('');
+   const artist=(x['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
    const labels=(x['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
    const media=x.media||[],vinyl=media.some(m=>/vinyl/i.test(m.format||''));
-   const quantity=media.reduce((n,m)=>n+(Number(m['track-count'])>0?1:0),0)||media.length;
+   const quantity=media.length;
    return {id:x.id,artist,title:x.title||'',year:(x.date||'').slice(0,4),country:x.country||'',label:labels[0]?.split(' · ')[0]||'',catalog:labels.join(', '),format:vinyl?(quantity>1?quantity+'×LP':'LP'):'LP',detail:[x.date||'Año sin indicar',x.country||'País sin indicar',labels.join(', ')||'Sin catálogo',media.map(m=>m.format).filter(Boolean).join(', ')].filter(Boolean).join(' · '),coverUrl:'https://coverartarchive.org/release/'+x.id+'/front-250'};
   });
   if(!editionMatches.length){out.innerHTML='<p class="muted tip">No hay coincidencias para este código en MusicBrainz. Puedes completar la ficha manualmente.</p>';return}
