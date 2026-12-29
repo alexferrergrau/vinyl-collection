@@ -116,12 +116,13 @@ $('editionResults').addEventListener('click',async e=>{
   const artist=(full['artist-credit']||[]).map(v=>(v.name||v.artist?.name||'')+(v.joinphrase||'')).join('');
   const labels=(full['label-info']||[]).map(v=>[v.label?.name,v['catalog-number']].filter(Boolean).join(' · ')).filter(Boolean);
   const media=full.media||[],first=media.find(m=>/vinyl/i.test(m.format||''))||media[0],formatText=first?.format||'';
-  let format='LP';
+  let format='';
   if(media.length>1)format=media.length+'×LP';
   else if(/7/i.test(formatText))format='7”';
   else if(/10/i.test(formatText))format='10”';
   else if(/12/i.test(formatText))format='12”';
-  else if(!/vinyl/i.test(formatText))format='Otro';
+  else if(/vinyl/i.test(formatText))format='LP';
+  else if(formatText)format='Otro';
   const values={artist:artist||x.artist,title:full.title||x.title,year:(full.date||x.year||'').slice(0,4),country:full.country||x.country,label:labels[0]?.split(' · ')[0]||x.label,catalog:labels.join(', ')||x.catalog,format};
   Object.keys(values).forEach(k=>{if(f.elements[k]&&values[k])f.elements[k].value=values[k]});
   f.elements.barcode.value=$('barcodeInput').value.trim();pendingRecordCoverUrl=x.coverUrl;
