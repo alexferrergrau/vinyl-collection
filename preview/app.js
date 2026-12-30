@@ -133,10 +133,10 @@ function renderProfile(){
  $('profileDisplayName').textContent=name;$('profileName').value=profile.name||'';$('profileArtists').value=profile.artists||'';$('profileGenres').value=profile.genres||'';
  $('profileRecordCount').textContent=records.length;$('profileWishCount').textContent=wishes.length;$('profileArtistCount').textContent=new Set(records.map(r=>(r.artist||'').trim().toLowerCase()).filter(Boolean)).size;
  const avatar=profile.photo?'<img src="'+profile.photo+'" alt="Foto de perfil">':initials;
- $('profileAvatarLarge').innerHTML=avatar;$('profileNavAvatar').innerHTML=avatar;
+ $('profileAvatarLarge').innerHTML=avatar;$('profileNavAvatar').innerHTML=avatar;$('heroProfileAvatar').innerHTML=avatar;$('heroProfileName').textContent=name;
 }
 function openProfile(){$('profileDialog').showModal();renderProfile()}
-$('profileTop').onclick=openProfile;$('bottomProfile').onclick=openProfile;$('closeProfile').onclick=()=>$('profileDialog').close();
+$('bottomProfile').onclick=openProfile;$('closeProfile').onclick=()=>$('profileDialog').close();
 $('openProfileSettings').onclick=()=>{$('profileDialog').close();$('settingsDialog').showModal()};
 $('profileForm').onsubmit=e=>{e.preventDefault();profile.name=$('profileName').value.trim();profile.artists=$('profileArtists').value.trim();profile.genres=$('profileGenres').value.trim();try{localStorage.setItem(PROFILE,JSON.stringify(profile));renderProfile();$('profileDialog').close()}catch(err){alert('No se pudo guardar el perfil. Prueba con una foto más pequeña.')}};
 $('profilePhoto').onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/'))return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas'),size=320;canvas.width=size;canvas.height=size;const ctx=canvas.getContext('2d'),scale=Math.max(size/img.width,size/img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);profile.photo=canvas.toDataURL('image/jpeg',.78);renderProfile()};img.src=reader.result};reader.readAsDataURL(file);e.target.value=''};
