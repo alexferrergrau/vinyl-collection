@@ -266,3 +266,10 @@ body{padding-bottom:112px}
 #profileDialog .actions{flex-wrap:wrap}
 #profileDialog .actions button{flex:1}
 :root[data-theme="light"] .profileSummary,:root[data-theme="auto"] .profileSummary{background:#f4f7f6}
+
+/* Identidad del perfil en la cabecera de colección */
+.heroProfile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:76px;max-width:118px;text-align:center;color:var(--text)}
+.heroProfileAvatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--panel2);border:2px solid var(--accent);box-shadow:0 5px 16px rgba(31,48,44,.14);font:600 25px 'Space Grotesk';color:var(--accent)}
+.heroProfileAvatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.heroProfile strong{max-width:118px;font:600 12px 'Space Grotesk';white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:390px){.heroProfileAvatar{width:56px;height:56px}.heroProfile{min-width:66px}}
