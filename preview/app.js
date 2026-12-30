@@ -1,4 +1,4 @@
-const STORE='vinyl-collection-preview-local-v1', WISH='vinyl-collection-preview-wishlist-v1', PREF='vinyl-collection-preview-settings-v1';
+const STORE='vinyl-collection-preview-local-v1', WISH='vinyl-collection-preview-wishlist-v1', PREF='vinyl-collection-preview-settings-v1', PROFILE='vinyl-collection-preview-profile-v1';
 const initial=[
 {id:'p1',artist:'Pearl Jam',title:'Vs.',year:'1993',format:'2×LP',edition:'Doble vinilo transparente',country:'',color:'Transparente',catalog:'',label:'',features:'',notes:'Comprado en FRAC',created:1},
 {id:'p2',artist:'Editors',title:'Surface, Echo & Sound',year:'',format:'LP',edition:'Verde transparente',country:'',color:'Verde',catalog:'',label:'',features:'',notes:'',created:2},
@@ -7,7 +7,7 @@ const initial=[
 ];
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function load(key,fallback){try{const x=JSON.parse(localStorage.getItem(key));return x??fallback}catch{return fallback}}
-let records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], editionSearchRun=0, prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
+let profile={name:'',artists:'',genres:'',photo:'',...load(PROFILE,{})};\nlet records=load(STORE,initial.slice()), wishes=load(WISH,[]), pendingRecordCoverUrl='', editionMatches=[], editionSearchRun=0, prefs={theme:'auto',fontScale:100,palette:'vinyl',...load(PREF,{})}, editing=null, editingWish=null, currentView='library', coverCandidates=[], coverTarget=null, pendingWishCoverUrl='';
 if(!Array.isArray(records))records=initial.slice();if(!Array.isArray(wishes))wishes=[];
 records=records.map(r=>({...r,label:r.label||'',features:r.features||'',genre:r.genre||'',barcode:r.barcode||''}));
 function normCode(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
@@ -127,6 +127,19 @@ if(isWish)$('moveToCollection').onclick=()=>{records.unshift({id:crypto.randomUU
 function exportBackup(){const data={app:'Vinyl Collection',version:2,exportedAt:new Date().toISOString(),records,wishes,prefs};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='vinyl-collection-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('backup').onclick=exportBackup;$('exportSettings').onclick=exportBackup;$('importSettings').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());const nr=Array.isArray(data)?data:data.records,nw=Array.isArray(data.wishes)?data.wishes:[];if(!Array.isArray(nr)||!nr.every(x=>x&&typeof x.artist==='string'&&typeof x.title==='string'))throw Error('Formato no válido');if(!confirm('La importación sustituirá la colección y la lista de deseos actuales. ¿Continuar?'))return;records=nr;wishes=nw;prefs=data.prefs||prefs;localStorage.setItem(STORE,JSON.stringify(records));localStorage.setItem(WISH,JSON.stringify(wishes));localStorage.setItem(PREF,JSON.stringify(prefs));theme();render();alert('Copia restaurada correctamente.')}catch(err){alert('No se pudo importar: '+err.message)}e.target.value=''};
+function renderProfile(){
+ const name=profile.name?.trim()||'Tu perfil',initials=name==='Tu perfil'?'●':name.slice(0,1).toUpperCase();
+ $('profileDisplayName').textContent=name;$('profileName').value=profile.name||'';$('profileArtists').value=profile.artists||'';$('profileGenres').value=profile.genres||'';
+ $('profileRecordCount').textContent=records.length;$('profileWishCount').textContent=wishes.length;$('profileArtistCount').textContent=new Set(records.map(r=>(r.artist||'').trim().toLowerCase()).filter(Boolean)).size;
+ const avatar=profile.photo?'<img src="'+profile.photo+'" alt="Foto de perfil">':initials;
+ $('profileAvatarLarge').innerHTML=avatar;$('profileNavAvatar').innerHTML=avatar;
+}
+function openProfile(){$('profileDialog').showModal();renderProfile()}
+$('profileTop').onclick=openProfile;$('bottomProfile').onclick=openProfile;$('closeProfile').onclick=()=>$('profileDialog').close();
+$('openProfileSettings').onclick=()=>{$('profileDialog').close();$('settingsDialog').showModal()};
+$('profileForm').onsubmit=e=>{e.preventDefault();profile.name=$('profileName').value.trim();profile.artists=$('profileArtists').value.trim();profile.genres=$('profileGenres').value.trim();try{localStorage.setItem(PROFILE,JSON.stringify(profile));renderProfile();$('profileDialog').close()}catch(err){alert('No se pudo guardar el perfil. Prueba con una foto más pequeña.')}};
+$('profilePhoto').onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/'))return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas'),size=320;canvas.width=size;canvas.height=size;const ctx=canvas.getContext('2d'),scale=Math.max(size/img.width,size/img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);profile.photo=canvas.toDataURL('image/jpeg',.78);renderProfile()};img.src=reader.result};reader.readAsDataURL(file);e.target.value=''};
+$('removeProfilePhoto').onclick=()=>{profile.photo='';renderProfile()};
 $('settingsBtn').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();$('themeSelect').onchange=e=>{prefs.theme=e.target.value;localStorage.setItem(PREF,JSON.stringify(prefs));theme()};document.querySelectorAll('.paletteSwatch').forEach(b=>b.onclick=()=>{prefs.palette=b.dataset.palette;localStorage.setItem(PREF,JSON.stringify(prefs));theme()});document.querySelectorAll('[data-layout]').forEach(b=>b.onclick=()=>{prefs.layout=b.dataset.layout;localStorage.setItem(PREF,JSON.stringify(prefs));render()});$('fontScale').oninput=e=>{const scale=Math.min(140,Math.max(90,Number(e.target.value)||100));prefs.fontScale=scale;document.documentElement.style.setProperty('--font-scale',scale/100);$('fontScaleValue').textContent=scale+'%'};$('fontScale').onchange=()=>localStorage.setItem(PREF,JSON.stringify(prefs));
 $('wishFindCover').onclick=()=>{const artist=$('wishForm').elements.artist.value.trim(),title=$('wishForm').elements.title.value.trim();if(!artist||!title){$('wishCoverResults').innerHTML='<p class="muted tip">Escribe primero el artista y el álbum.</p>';return}searchCover(artist,title,'wishCoverResults',url=>{pendingWishCoverUrl=url;$('wishCoverPreview').innerHTML=coverImage(url,'Portada del deseo');$('wishCoverResults').innerHTML='<p class="muted tip">Portada seleccionada. Se guardará al guardar el deseo.</p>'})};
 $('wishCoverFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{pendingWishCoverUrl=await readCover(file);$('wishCoverPreview').innerHTML=coverImage(pendingWishCoverUrl,'Portada del deseo');$('wishCoverRemove').classList.remove('hidden')}catch(err){alert('No se pudo cargar la imagen.')}e.target.value=''};$('wishCoverRemove').onclick=()=>{pendingWishCoverUrl='';$('wishCoverPreview').innerHTML='<span class="muted tip">Sin portada seleccionada</span>';$('wishCoverRemove').classList.add('hidden')};
@@ -298,5 +311,5 @@ scanBarcodeButton?.addEventListener('click',async()=>{barcodeHandled=false;$('ba
 stopBarcodeButton?.addEventListener('click',stopBarcodeScan);
 $('formDialog').addEventListener('close',()=>{editionSearchRun++;queuedBarcodeSearch=false;stopBarcodeScan();editionMatches=[];$('editionResults').innerHTML='';$('barcodeInput').value='';$('findEdition').disabled=false});$('closeForm').addEventListener('click',stopBarcodeScan);$('cancelForm').addEventListener('click',stopBarcodeScan);
 $('recordForm').addEventListener('submit',stopBarcodeScan);
-theme();render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-$('bottomSearch').onclick=()=>{$('search').focus();$('search').scrollIntoView({behavior:'smooth',block:'center'});};$('bottomSettings').onclick=()=>$('settingsBtn').click();
+theme();render();renderProfile();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+$('bottomSearch').onclick=()=>{$('search').focus();$('search').scrollIntoView({behavior:'smooth',block:'center'});};
